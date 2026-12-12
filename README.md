@@ -18,12 +18,7 @@ Os dados de teste ficam no `localStorage` do navegador. Não use dados pessoais 
 
 Projeto Supabase associado: `https://jwlphtedjgdrdtdbclxo.supabase.co` (região `sa-east-1`). A referência do projeto está em `.env.example`.
 
-Para a futura aplicação Vite, configure as variáveis de ambiente localmente:
-
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY` (ou chave publishable)
-
-Nunca coloque `service_role`, secret key, senha do banco ou tokens privados no frontend ou no Git. A chave pública deve operar somente com RLS corretamente configurado. Não commitar `.env` real.
+A tela de login usa Supabase Auth com `signInWithPassword`, por meio da chave Publishable pública configurada em `supabase-config.js`. Essa chave pode ser exposta no navegador; nenhuma chave `secret` ou `service_role` pode ser incluída no frontend. Para uma futura migração Vite, use `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` em arquivo `.env.local` não versionado.
 
 O banco conectado foi inspecionado em 12/12/2026: projeto ativo/saudável. As migrações `core_multitenant` e `security_indexes_and_status` foram aplicadas e verificadas no projeto Supabase `Gestão de Adiplencia` (`jwlphtedjgdrdtdbclxo`). O schema público contém 9 tabelas com RLS habilitado e 22 políticas. A função preexistente `public.rls_auto_enable()` teve execução revogada para `anon` e `authenticated`; os advisors de segurança retornaram sem alertas. Ainda não existem organizações, usuários ou dados de negócio cadastrados. O login e as telas ainda precisam ser conectados ao Supabase Auth/Data API antes de uso real.
 
