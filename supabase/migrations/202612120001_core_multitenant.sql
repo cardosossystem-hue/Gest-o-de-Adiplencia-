@@ -95,7 +95,7 @@ create table public.contracts (
   foreign key (organization_id, customer_id)
     references public.customers (organization_id, id) on delete restrict,
   foreign key (organization_id, seller_user_id)
-    references public.organization_members (organization_id, user_id) on delete set null
+    references public.organization_members (organization_id, user_id) on delete restrict
 );
 
 create index contracts_org_status_idx
@@ -243,6 +243,37 @@ end;
 $$;
 
 revoke all on function private.sync_installment_payment_status() from public, anon, authenticated;
+
+-- Impede mover registros de uma empresa para outra por UPDATE.
+create or replace function private.prevent_organization_id_change()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if new.organization_id is distinct from old.organization_id then
+    raise exception 'organization_id não pode ser alterado.';
+  end if;
+  return new;
+end;
+$;
+
+revoke all on function private.prevent_organization_id_change() from public, anon, authenticated;
+
+create trigger memberships_org_immutable before update on public.organization_members
+for each row execute function private.prevent_organization_id_change();
+create trigger customers_org_immutable before update on public.customers
+for each row execute function private.prevent_organization_id_change();
+create trigger contracts_org_immutable before update on public.contracts
+for each row execute function private.prevent_organization_id_change();
+create trigger dependents_org_immutable before update on public.dependents
+for each row execute function private.prevent_organization_id_change();
+create trigger installments_org_immutable before update on public.installments
+for each row execute function private.prevent_organization_id_change();
+create trigger payments_org_immutable before update on public.payments
+for each row execute function private.prevent_organization_id_change();
+create trigger audit_logs_org_immutable before update on public.audit_logs
+for each row execute function private.prevent_organization_id_change();
 
 create trigger payments_sync_installment_status
 after insert on public.payments
