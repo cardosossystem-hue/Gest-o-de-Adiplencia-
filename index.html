@@ -16,7 +16,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./supabase-config.js";
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 let authenticatedUser = null;
-const $=s=>document.querySelector(s),$=s=>[...document.querySelectorAll(s)];
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const seed={company:'Empresa ainda não vinculada',next:1,clients:[],employees:[]};
 let db;try{db=JSON.parse(localStorage.getItem('apipax_v2'))||structuredClone(seed)}catch(e){db=JSON.parse(JSON.stringify(seed))}
 let page='dashboard',filter='Todos',deps=[],editId=null;
