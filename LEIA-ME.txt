@@ -1,0 +1,5 @@
+APIPAX — Demonstração local
+
+Abra index.html no navegador. Login demonstrativo: admin / apipax123.
+Os dados ficam no localStorage deste navegador. Não utilize dados reais.
+Esta demonstração não possui autenticação segura, banco compartilhado ou sincronização multiempresa.
