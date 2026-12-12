@@ -25,7 +25,7 @@ Para a futura aplicação Vite, configure as variáveis de ambiente localmente:
 
 Nunca coloque `service_role`, secret key, senha do banco ou tokens privados no frontend ou no Git. A chave pública deve operar somente com RLS corretamente configurado. Não commitar `.env` real.
 
-O banco conectado foi inspecionado em 12/12/2026: projeto ativo/saudável, sem tabelas no schema `public` e sem migrações registradas. A migração inicial incluída em `supabase/migrations/` é uma **base proposta para revisão**; não foi aplicada ao banco nesta etapa.
+O banco conectado foi inspecionado em 12/12/2026: projeto ativo/saudável. As migrações `core_multitenant` e `security_indexes_and_status` foram aplicadas e verificadas no projeto Supabase `Gestão de Adiplencia` (`jwlphtedjgdrdtdbclxo`). O schema público contém 9 tabelas com RLS habilitado e 22 políticas. A função preexistente `public.rls_auto_enable()` teve execução revogada para `anon` e `authenticated`; os advisors de segurança retornaram sem alertas. Ainda não existem organizações, usuários ou dados de negócio cadastrados. O login e as telas ainda precisam ser conectados ao Supabase Auth/Data API antes de uso real.
 
 ## Organização do projeto
 
