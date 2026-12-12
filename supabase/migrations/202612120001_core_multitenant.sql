@@ -218,8 +218,11 @@ as $$
 declare
   v_total numeric(12,2);
   v_amount numeric(12,2);
+  v_installment_number integer;
+  v_contract_id uuid;
 begin
-  select i.amount into v_amount
+  select i.amount, i.installment_number, i.contract_id
+    into v_amount, v_installment_number, v_contract_id
   from public.installments i
   where i.id = new.installment_id
     and i.organization_id = new.organization_id;
@@ -237,6 +240,28 @@ begin
   set status = case when v_total >= v_amount then 'paid' else 'pending' end
   where id = new.installment_id
     and organization_id = new.organization_id;
+
+  if v_installment_number = 1 and v_total >= v_amount then
+    update public.contracts
+    set first_paid_at = coalesce(first_paid_at, new.paid_at::date),
+        updated_at = now()
+    where id = v_contract_id
+      and organization_id = new.organization_id;
+  end if;
+
+  insert into public.audit_logs (
+    organization_id, actor_user_id, action, entity_type, entity_id,
+    after_data
+  ) values (
+    new.organization_id, (select auth.uid()), 'payment_recorded',
+    'installment', new.installment_id,
+    jsonb_build_object(
+      'payment_id', new.id,
+      'amount', new.amount,
+      'payment_method', new.payment_method,
+      'paid_at', new.paid_at
+    )
+  );
 
   return new;
 end;
