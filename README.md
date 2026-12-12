@@ -1,0 +1,48 @@
+# APIPAX — Gestão de Adimplência
+
+Sistema SaaS multiempresa para gestão de clientes, contratos, mensalidades, cobrança e serviços funerários.
+
+## Estado atual
+
+Este repositório inicia a base versionada do APIPAX. `index.html` é uma demonstração navegável e responsiva, com dados locais no navegador. **Não é ainda a aplicação de produção**: autenticação, autorização, persistência multiusuário, pagamentos e integrações reais precisam ser implementados e testados antes do uso operacional.
+
+## Abrir a demonstração
+
+1. Baixe/cl que o repositório ou extraia o pacote de demonstração.
+2. Abra `index.html` em um navegador moderno.
+3. Login local demonstrativo: `admin` / `apipax123`.
+
+Os dados de teste ficam no `localStorage` do navegador. Não use dados pessoais reais nesta demonstração.
+
+## Supabase
+
+Projeto Supabase associado: `https://jwlphtedjgdrdtdbclxo.supabase.co` (região `sa-east-1`). A referência do projeto está em `.env.example`.
+
+Para a futura aplicação Vite, configure as variáveis de ambiente localmente:
+
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY` (ou chave publishable)
+
+Nunca coloque `service_role`, secret key, senha do banco ou tokens privados no frontend ou no Git. A chave pública deve operar somente com RLS corretamente configurado. Não commitar `.env` real.
+
+O banco conectado foi inspecionado em 12/12/2026: projeto ativo/saudável, sem tabelas no schema `public` e sem migrações registradas. A migração inicial incluída em `supabase/migrations/` é uma **base proposta para revisão**; não foi aplicada ao banco nesta etapa.
+
+## Organização do projeto
+
+- `index.html` — protótipo local para avaliação visual/funcional.
+- `docs/REQUISITOS-APIPAX.md` — registro consolidado das regras e solicitações do produto.
+- `supabase/migrations/` — migrações SQL versionadas; revisar e testar antes de aplicar.
+- `.env.example` — nomes das variáveis necessárias, sem segredos.
+
+## Princípios obrigatórios
+
+- Isolamento por empresa (`organization_id`) no banco, com RLS; filtros apenas no frontend não são segurança.
+- Autenticação real com Supabase Auth e autorização por associação/role, nunca por `user_metadata` editável.
+- Auditoria de alterações financeiras, descontos, bonificações, cancelamentos, reativações e operações de estoque.
+- Preservar histórico de contratos e valores; cancelamento não apaga contrato.
+- Não expor chaves secretas no navegador.
+- Backup, testes automatizados e revisão de segurança antes de produção.
+
+## Fluxo de contribuição
+
+Trabalhar em branches, revisar diff e testar migrações em ambiente de desenvolvimento antes de qualquer alteração no projeto de produção.
