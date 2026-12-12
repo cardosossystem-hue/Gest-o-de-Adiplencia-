@@ -77,14 +77,14 @@ create or replace function private.prevent_contract_number_change()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if new.contract_number is distinct from old.contract_number then
     raise exception 'O número do contrato não pode ser alterado.';
   end if;
   return new;
 end;
-$;
+$$;
 
 revoke all on function private.prevent_contract_number_change() from public, anon, authenticated;
 create trigger customers_contract_number_immutable
@@ -292,14 +292,14 @@ create or replace function private.prevent_organization_id_change()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if new.organization_id is distinct from old.organization_id then
     raise exception 'organization_id não pode ser alterado.';
   end if;
   return new;
 end;
-$;
+$$;
 
 revoke all on function private.prevent_organization_id_change() from public, anon, authenticated;
 
