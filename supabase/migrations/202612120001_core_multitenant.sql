@@ -73,6 +73,24 @@ create unique index customers_org_cpf_unique
 create index customers_org_name_idx
   on public.customers (organization_id, full_name);
 
+create or replace function private.prevent_contract_number_change()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if new.contract_number is distinct from old.contract_number then
+    raise exception 'O número do contrato não pode ser alterado.';
+  end if;
+  return new;
+end;
+$;
+
+revoke all on function private.prevent_contract_number_change() from public, anon, authenticated;
+create trigger customers_contract_number_immutable
+before update on public.customers
+for each row execute function private.prevent_contract_number_change();
+
 create table public.contracts (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete restrict,
@@ -360,10 +378,7 @@ create policy profiles_read_self
 on public.user_profiles for select to authenticated
 using (user_id = (select auth.uid()));
 
-create policy profiles_update_self
-on public.user_profiles for update to authenticated
-using (user_id = (select auth.uid()))
-with check (user_id = (select auth.uid()));
+-- Perfil é somente leitura no cliente nesta etapa; role de plataforma nunca é editável pelo próprio usuário.
 
 create policy memberships_read_self_or_admin
 on public.organization_members for select to authenticated
@@ -448,23 +463,19 @@ create policy audit_logs_read_manager
 on public.audit_logs for select to authenticated
 using ((select private.has_org_role(organization_id, array['admin','manager'])));
 
-create policy audit_logs_insert_member
-on public.audit_logs for insert to authenticated
-with check (
-  actor_user_id = (select auth.uid())
-  and (select private.is_org_member(organization_id))
-);
+-- Escrita de auditoria fica restrita a triggers e fluxos confiáveis do backend.
 
 -- Supabase passou a exigir concessões explícitas para tabelas novas no Data API.
 revoke all on all tables in schema public from anon;
 grant usage on schema public to authenticated;
-grant select, update on public.organizations to authenticated;
-grant select, update on public.user_profiles to authenticated;
+grant select on public.user_profiles to authenticated;
+grant select, update (legal_name, trade_name, cnpj, email, phone, address, pix_key, updated_at)
+  on public.organizations to authenticated;
 grant select, insert, update, delete on public.organization_members to authenticated;
 grant select, insert, update on public.customers to authenticated;
 grant select, insert, update on public.contracts to authenticated;
 grant select, insert, update, delete on public.dependents to authenticated;
 grant select, insert on public.installments to authenticated;
 grant select, insert on public.payments to authenticated;
-grant select, insert on public.audit_logs to authenticated;
+grant select on public.audit_logs to authenticated;
 grant select on public.contracts_with_status to authenticated;
