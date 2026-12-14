@@ -136,6 +136,28 @@ class MainActivity : ComponentActivity() {
             }
         }
         root.addView(instagram, match())
+        val updateStatus = text("Verificando atualizações...", 12f, false).apply { gravity = Gravity.CENTER }
+        val updateButton = button("Atualizar APIPAX").apply {
+            visibility = android.view.View.GONE
+            isAllCaps = false
+        }
+        root.addView(updateButton, match())
+        AppUpdater.check(this) { update, error ->
+            if (update != null) {
+                updateStatus.text = "Nova versão disponível: " + update.version
+                updateButton.visibility = android.view.View.VISIBLE
+                updateButton.setOnClickListener {
+                    updateButton.isEnabled = false
+                    updateStatus.text = "Baixando atualização..."
+                    AppUpdater.downloadAndInstall(this, update) { installError ->
+                        updateButton.isEnabled = true
+                        updateStatus.text = installError ?: "Confirme a instalação na tela do Android."
+                    }
+                }
+            } else {
+                updateStatus.text = if (error == null) "Aplicativo atualizado" else "Não foi possível verificar atualizações agora."
+            }
+        }
         continueButton.setOnClickListener { showTrackingPanel() }
     }
 
