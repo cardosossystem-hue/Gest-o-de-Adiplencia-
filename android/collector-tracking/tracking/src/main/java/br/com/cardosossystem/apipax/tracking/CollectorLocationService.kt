@@ -69,6 +69,16 @@ class CollectorLocationService : Service(), LocationListener {
             stopSelf()
             return START_NOT_STICKY
         }
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val backgroundAllowed = Build.VERSION.SDK_INT < 29 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if ((!fine && !coarse) || !backgroundAllowed || !notificationsAllowed) {
+            stopTracking()
+            return START_NOT_STICKY
+        }
         startForeground(NOTIFICATION_ID, notification())
         startLocationUpdates()
         return START_STICKY
