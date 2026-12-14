@@ -1,17 +1,16 @@
-name: Build APIPAX Android collector
+name: Build and publish APIPAX Cobrador
 
 on:
   push:
-    paths:
-      - "collector-android/**"
-      - ".github/workflows/build-collector-android.yml"
+    tags:
+      - "collector-v*"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  build-debug-apk:
+  build-release-apk:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -28,17 +27,48 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Assemble debug APK
+      - name: Validate signing secrets
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.APIPAX_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.APIPAX_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.APIPAX_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.APIPAX_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" || (echo "Missing APIPAX_KEYSTORE_BASE64" && exit 1)
+          test -n "$KEYSTORE_PASSWORD" || (echo "Missing APIPAX_KEYSTORE_PASSWORD" && exit 1)
+          test -n "$KEY_ALIAS" || (echo "Missing APIPAX_KEY_ALIAS" && exit 1)
+          test -n "$KEY_PASSWORD" || (echo "Missing APIPAX_KEY_PASSWORD" && exit 1)
+          mkdir -p "$RUNNER_TEMP/apipax-signing"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/apipax-signing/APIPAX-release.jks"
+          test -s "$RUNNER_TEMP/apipax-signing/APIPAX-release.jks"
+
+      - name: Build signed release APK
         working-directory: collector-android
-        run: gradle :app:assembleDebug --no-daemon
+        env:
+          APIPAX_KEYSTORE_FILE: ${{ runner.temp }}/apipax-signing/APIPAX-release.jks
+          APIPAX_KEYSTORE_PASSWORD: ${{ secrets.APIPAX_KEYSTORE_PASSWORD }}
+          APIPAX_KEY_ALIAS: ${{ secrets.APIPAX_KEY_ALIAS }}
+          APIPAX_KEY_PASSWORD: ${{ secrets.APIPAX_KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon
 
-      - name: Rename APK with APIPAX brand
-        run: cp collector-android/app/build/outputs/apk/debug/app-debug.apk collector-android/app/build/outputs/apk/debug/APIPAX-Cobrador.apk
+      - name: Rename APK
+        run: cp collector-android/app/build/outputs/apk/release/app-release.apk APIPAX-Cobrador.apk
 
-      - name: Upload APK artifact
+      - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: APIPAX-Cobrador
-          path: collector-android/app/build/outputs/apk/debug/APIPAX-Cobrador.apk
+          path: APIPAX-Cobrador.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG_NAME" APIPAX-Cobrador.apk \
+            --title "APIPAX Cobrador $TAG_NAME" \
+            --notes "Versão assinada do aplicativo APIPAX Cobrador. Instale por cima da versão de produção já existente."
