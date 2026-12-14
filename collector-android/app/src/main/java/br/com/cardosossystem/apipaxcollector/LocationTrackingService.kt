@@ -104,11 +104,14 @@ class LocationTrackingService : Service() {
     private fun enqueueAndSync(location: Location) {
         executor.execute {
             try {
+                val owner = loadSession() ?: return@execute
                 val deviceId = SecureStore.deviceId(this)
                 val battery = (getSystemService(BATTERY_SERVICE) as BatteryManager)
                     .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
                 val item = JSONObject()
                     .put("event_id", java.util.UUID.randomUUID().toString())
+                    .put("owner_user_id", owner.userId)
+                    .put("owner_organization_id", owner.organizationId)
                     .put("lat", location.latitude)
                     .put("lng", location.longitude)
                     .put("accuracy", if (location.hasAccuracy()) location.accuracy.toDouble() else JSONObject.NULL)
@@ -116,6 +119,7 @@ class LocationTrackingService : Service() {
                     .put("mocked", if (Build.VERSION.SDK_INT >= 31) location.isMock else location.isFromMockProvider)
                     .put("battery", battery)
                 val queue = readQueue()
+                if (queue.length() >= 500) queue.remove(0)
                 queue.put(item)
                 SecureStore.put(this, QUEUE_KEY, queue.toString())
                 flushQueue()
@@ -135,6 +139,11 @@ class LocationTrackingService : Service() {
             val remaining = JSONArray()
             for (i in 0 until pending.length()) {
                 val item = pending.getJSONObject(i)
+                if (item.optString("owner_user_id") != session.userId ||
+                    item.optString("owner_organization_id") != session.organizationId) {
+                    Log.w(TAG, "Registro pendente de outra conta descartado para evitar mistura entre cobradores.")
+                    continue
+                }
                 try {
                     val location = Location("apipax").apply {
                         latitude = item.getDouble("lat")
