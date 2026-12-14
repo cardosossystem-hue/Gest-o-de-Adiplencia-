@@ -73,9 +73,10 @@ object SupabaseApi {
         session: CollectorSession,
         location: Location,
         deviceId: String,
-        batteryPercent: Int
+        batteryPercent: Int,
+        eventId: String,
+        isMocked: Boolean
     ) {
-        val eventId = java.util.UUID.randomUUID().toString()
         val payload = JSONObject()
             .put("id", eventId)
             .put("organization_id", session.organizationId)
@@ -88,7 +89,7 @@ object SupabaseApi {
             .put("device_id", deviceId)
             .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
             .put("battery_percent", batteryPercent)
-            .put("is_mocked", if (Build.VERSION.SDK_INT >= 31) location.isMock else location.isFromMockProvider)
+            .put("is_mocked", isMocked)
         val request = Request.Builder()
             .url("$BASE_URL/rest/v1/collector_locations?on_conflict=id")
             .header("apikey", PUBLISHABLE_KEY)
