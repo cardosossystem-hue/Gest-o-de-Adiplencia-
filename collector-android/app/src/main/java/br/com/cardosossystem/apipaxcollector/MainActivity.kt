@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         setContentView(scroll)
         text("APIPAX", 30f, true)
         text("Acesso móvel da empresa", 14f, false)
-        if (session == null) showLogin() else showWelcome()
+        if (session == null) showLogin() else { if (!trackingConsentAccepted()) showTrackingConsent() else { if (hasLocationPermissions()) LocationTrackingService.start(this); showWelcome() } }
     }
 
     private fun showLogin() {
@@ -139,47 +139,67 @@ class MainActivity : ComponentActivity() {
         continueButton.setOnClickListener { showTrackingPanel() }
     }
 
+    private fun trackingConsentAccepted(): Boolean =
+        getPreferences(MODE_PRIVATE).getBoolean("tracking_consent_accepted", false)
+
+    private fun showTrackingConsent() {
+        root.gravity = Gravity.CENTER_VERTICAL
+        root.setPadding(28, 36, 28, 28)
+        text("Ativar localização da jornada", 23f, true)
+        text("Olá, " + (session?.collectorName ?: "Cobrador"), 18f, true)
+        text(session?.companyName ?: "Empresa cadastrada", 16f, false)
+        text("Para registrar rotas e visitas durante o expediente, o APIPAX precisa da localização deste aparelho corporativo enquanto a jornada estiver em andamento.", 15f, false)
+        text("A localização será compartilhada com a empresa vinculada à sua conta. O serviço ficará indicado por uma notificação permanente do Android enquanto estiver ativo. Você poderá encerrar a jornada no aplicativo.", 14f, false)
+        text("Esta confirmação será solicitada uma única vez por instalação. Se o aplicativo for desinstalado e instalado novamente, a confirmação será apresentada outra vez.", 14f, false)
+        val status = text("Leia as informações e escolha se deseja ativar a localização.", 13f, false)
+        val accept = button("Aceitar e ativar localização")
+        root.addView(accept, match())
+        val decline = button("Agora não")
+        root.addView(decline, match())
+        accept.setOnClickListener {
+            if (hasLocationPermissions()) saveTrackingConsentAndStart()
+            else { status.text = "Autorize a localização precisa e as notificações do APIPAX."; requestPermissionsNow() }
+        }
+        decline.setOnClickListener {
+            status.text = "A localização não foi ativada. Para usar as rotas e registrar visitas, será necessário aceitar a localização da jornada."
+        }
+    }
+
+    private fun saveTrackingConsentAndStart() {
+        getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_consent_accepted", true).apply()
+        try { LocationTrackingService.start(this) } catch (_: Exception) {}
+        showScreen()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == permissionRequest) {
+            if (hasLocationPermissions()) {
+                if (!trackingConsentAccepted()) saveTrackingConsentAndStart()
+                else { LocationTrackingService.start(this); showScreen() }
+            } else showScreen()
+        }
+    }
+
     private fun showTrackingPanel() {
-        text("Olá, ${session?.collectorName ?: "Cobrador"}", 23f, true)
+        text("Olá, " + (session?.collectorName ?: "Cobrador"), 23f, true)
         text(session?.companyName ?: "Empresa APIPAX", 16f, true)
         text("APIPAX · Gestão empresarial", 12f, false)
         text("Desenvolvido por CardososSystem", 11f, false)
-        text("A localização periódica é registrada apenas durante a jornada ativada neste aparelho. A empresa deve informar previamente o funcionário sobre esta finalidade e os horários de rastreamento.", 14f, false)
-        val disclosure = CheckBox(this).apply {
-            text = "Estou ciente de que, ao iniciar, o GPS deste aparelho corporativo será compartilhado com a empresa enquanto o rastreamento estiver ativo."
-            isChecked = getPreferences(MODE_PRIVATE).getBoolean("tracking_disclosure_ack", false)
-        }
-        root.addView(disclosure, match())
-        disclosure.setOnCheckedChangeListener { _, checked ->
-            getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_disclosure_ack", checked).apply()
-        }
-        val status = text("O rastreamento está desligado.", 14f, false)
-        val start = button("Iniciar rastreamento da jornada")
-        root.addView(start, match())
+        val status = text("A localização da jornada está ativa quando a notificação APIPAX aparece no Android.", 14f, false)
         val stop = button("Encerrar rastreamento")
         root.addView(stop, match())
+        val start = button("Retomar rastreamento")
+        root.addView(start, match())
         val logout = button("Sair da conta")
         root.addView(logout, match())
         start.setOnClickListener {
-            if (!disclosure.isChecked) {
-                status.text = "Confirme a ciência do aviso antes de iniciar."
-                return@setOnClickListener
-            }
-            if (!hasLocationPermissions()) {
-                requestPermissionsNow()
-                status.text = "Autorize a localização precisa e as notificações para continuar."
-                return@setOnClickListener
-            }
-            try {
-                LocationTrackingService.start(this)
-                status.text = "Solicitação enviada. Confira a notificação permanente do Android para confirmar que está ativo."
-            } catch (e: Exception) {
-                status.text = e.message ?: "Não foi possível iniciar o serviço."
-            }
+            if (!hasLocationPermissions()) { requestPermissionsNow(); status.text = "Autorize novamente a localização e as notificações." }
+            else { LocationTrackingService.start(this); status.text = "Solicitação enviada para retomar a jornada." }
         }
         stop.setOnClickListener {
             stopService(Intent(this, LocationTrackingService::class.java))
-            status.text = "Solicitação de encerramento enviada."
+            status.text = "Jornada encerrada neste aparelho."
         }
         logout.setOnClickListener {
             stopService(Intent(this, LocationTrackingService::class.java))
