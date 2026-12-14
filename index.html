@@ -29,8 +29,8 @@ async function loadTenantData(){
  const metadata=authenticatedUser.user_metadata||{};const displayName=profile?.full_name||metadata.full_name||metadata.name||(authenticatedUser.email||'Usuário').split('@')[0];$('#userBadge').textContent=displayName;
  const {data:membership,error:memberError}=await supabase.from('organization_members').select('organization_id,role,permissions').eq('user_id',authenticatedUser.id).eq('active',true).single();
  if(memberError)throw memberError;tenantId=membership.organization_id;tenantRole=membership.role;tenantPermissions=Array.isArray(membership.permissions)?membership.permissions:[];try{const tenantCache=localStorage.getItem('apipax_v2_'+tenantId);db=tenantCache?JSON.parse(tenantCache):structuredClone(seed)}catch(e){db=structuredClone(seed)}db.clients=[];
- const {data:org,error:orgError}=await supabase.from('organizations').select('trade_name').eq('id',tenantId).single();if(orgError)throw orgError;
- db.company=org.trade_name;isDemoTenant=/AMBIENTE DE TESTE/i.test(org.trade_name);
+ const {data:org,error:orgError}=await supabase.from('organizations').select('legal_name,trade_name,cnpj,email,phone,address,pix_key').eq('id',tenantId).single();if(orgError)throw orgError;
+ db.companyInfo=org;db.company=org.trade_name;isDemoTenant=/AMBIENTE DE TESTE/i.test(org.trade_name);
  const [customers,contracts,dependents,installments,plans]=await Promise.all([
   supabase.from('customers').select('*').eq('organization_id',tenantId).order('contract_number'),
   supabase.from('contracts_with_status').select('*').eq('organization_id',tenantId),
@@ -330,7 +330,7 @@ function renderReports(){
  $('#exportReport').onclick=()=>{
   const type=$('#reportType').value;
   const headers=type==='contracts'?['Contrato','Cliente','CPF','Plano','Situação','Mensalidade']:['Contrato','Cliente','CPF','Parcela','Vencimento','Situação','Valor','Atraso','Dias'];
-  const rows=currentRows.map(r=>r.cells.map((v,i)=>i===6&&type!=='contracts'?money(v):i===8&&v?String(v)+' dia(s)':v));
+  const rows=currentRows.map(r=>r.cells.map((v,i)=>i===5&&type==='contracts'?money(v):i===6&&type!=='contracts'?money(v):i===8&&v?String(v)+' dia(s)':v));
   exportPdfDocument(type==='contracts'?'Relação de contratos':type==='overdue'?'Relatório de inadimplência':'Relatório de mensalidades',headers,rows,'apipax-'+type+'.pdf');
  };
  draw();
