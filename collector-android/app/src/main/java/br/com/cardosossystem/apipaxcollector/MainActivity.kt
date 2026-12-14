@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
             executor.execute {
                 try {
                     val newSession = SupabaseApi.signIn(email.text.toString().trim(), password.text.toString())
+                    SupabaseApi.registerDevice(newSession, SecureStore.deviceId(this))
                     SecureStore.put(this, LocationTrackingService.SESSION_KEY, sessionJson(newSession))
                     runOnUiThread {
                         session = newSession
