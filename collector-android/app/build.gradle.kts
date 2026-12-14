@@ -4,6 +4,17 @@ plugins {
 }
 
 android {
+    signingConfigs {
+        create("release") {
+            val storePath = System.getenv("APIPAX_KEYSTORE_FILE")
+            if (!storePath.isNullOrBlank()) {
+                storeFile = file(storePath)
+                storePassword = System.getenv("APIPAX_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("APIPAX_KEY_ALIAS")
+                keyPassword = System.getenv("APIPAX_KEY_PASSWORD")
+            }
+        }
+    }
     namespace = "br.com.cardosossystem.apipaxcollector"
     compileSdk = 35
 
@@ -11,8 +22,15 @@ android {
         applicationId = "br.com.cardosossystem.apipaxcollector"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
