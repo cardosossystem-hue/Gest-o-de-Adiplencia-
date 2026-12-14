@@ -133,7 +133,7 @@ Deno.serve(async (req: Request) => {
     if (!allowedRoles.includes(requestedRole)) return json({ error: "Cargo não permitido." }, 403);
 
     const name = String(body?.name ?? "").trim();
-    const permissions = Array.isArray(body?.permissions) ? body.permissions.filter((p: unknown) => typeof p === "string").slice(0, 30) : [];
+    const permissions = requestedRole === "collector" ? [] : (Array.isArray(body?.permissions) ? body.permissions.filter((p: unknown) => typeof p === "string").slice(0, 30) : []);
     const active = body?.active !== false;
     const password = String(body?.password ?? "");
     if (password && password.length < 8) return json({ error: "A nova senha deve ter pelo menos 8 caracteres." }, 400);
