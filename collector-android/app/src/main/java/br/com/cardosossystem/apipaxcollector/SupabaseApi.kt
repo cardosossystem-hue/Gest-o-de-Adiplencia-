@@ -17,7 +17,9 @@ data class CollectorSession(
     val refreshToken: String,
     val expiresAt: Long,
     val userId: String,
-    val organizationId: String
+    val organizationId: String,
+    val collectorName: String = "Cobrador",
+    val companyName: String = "Empresa APIPAX"
 )
 
 object SupabaseApi {
@@ -51,7 +53,24 @@ object SupabaseApi {
         val membership = executeArray(membershipRequest)
         if (membership.length() == 0) throw IllegalStateException("Este login não está vinculado a um cobrador ativo no APIPAX.")
         val row = membership.getJSONObject(0)
-        return CollectorSession(access, refresh, expires, userId, row.getString("organization_id"))
+        val organizationId = row.getString("organization_id")
+        val collectorName = try {
+            val profileRequest = Request.Builder()
+                .url("$BASE_URL/rest/v1/user_profiles?select=full_name&user_id=eq.$userId&limit=1")
+                .header("apikey", PUBLISHABLE_KEY)
+                .header("Authorization", "Bearer $access")
+                .get().build()
+            executeArray(profileRequest).let { if (it.length() > 0) it.getJSONObject(0).optString("full_name", "Cobrador") else "Cobrador" }
+        } catch (_: Exception) { "Cobrador" }
+        val companyName = try {
+            val companyRequest = Request.Builder()
+                .url("$BASE_URL/rest/v1/organizations?select=trade_name,legal_name&id=eq.$organizationId&limit=1")
+                .header("apikey", PUBLISHABLE_KEY)
+                .header("Authorization", "Bearer $access")
+                .get().build()
+            executeArray(companyRequest).let { if (it.length() > 0) it.getJSONObject(0).optString("trade_name").ifBlank { it.getJSONObject(0).optString("legal_name", "Empresa APIPAX") } else "Empresa APIPAX" }
+        } catch (_: Exception) { "Empresa APIPAX" }
+        return CollectorSession(access, refresh, expires, userId, organizationId, collectorName, companyName)
     }
 
     fun registerDevice(session: CollectorSession, deviceId: String) {
