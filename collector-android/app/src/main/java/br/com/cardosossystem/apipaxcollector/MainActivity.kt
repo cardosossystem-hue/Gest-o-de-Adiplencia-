@@ -13,7 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
-import androidx.core.app.ActivityCompat
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -22,7 +22,12 @@ class MainActivity : ComponentActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var root: LinearLayout
     private var session: CollectorSession? = null
-    private val permissionRequest = 501
+    private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (hasLocationPermissions()) {
+            if (!trackingConsentAccepted()) saveTrackingConsentAndStart()
+            else { LocationTrackingService.start(this); showScreen() }
+        } else showScreen()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -193,16 +198,6 @@ class MainActivity : ComponentActivity() {
         showScreen()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == permissionRequest) {
-            if (hasLocationPermissions()) {
-                if (!trackingConsentAccepted()) saveTrackingConsentAndStart()
-                else { LocationTrackingService.start(this); showScreen() }
-            } else showScreen()
-        }
-    }
-
     private fun showTrackingPanel() {
         text("Olá, " + (session?.collectorName ?: "Cobrador"), 23f, true)
         text(session?.companyName ?: "Empresa APIPAX", 16f, true)
@@ -242,7 +237,7 @@ class MainActivity : ComponentActivity() {
     private fun requestPermissionsNow() {
         val permissions = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-        ActivityCompat.requestPermissions(this, permissions.toTypedArray(), permissionRequest)
+        locationPermissionLauncher.launch(permissions.toTypedArray())
     }
 
     private fun text(value: String, size: Float, bold: Boolean): TextView {
