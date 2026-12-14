@@ -68,7 +68,7 @@ object SupabaseApi {
                 .header("apikey", PUBLISHABLE_KEY)
                 .header("Authorization", "Bearer $access")
                 .get().build()
-            executeArray(companyRequest).let { if (it.length() > 0) it.getJSONObject(0).optString("trade_name").ifBlank { it.getJSONObject(0).optString("legal_name", "Empresa APIPAX") } else "Empresa APIPAX" }
+            executeArray(companyRequest).let { rows -> if (rows.length() > 0) { val company = rows.getJSONObject(0); company.optString("trade_name").ifBlank { company.optString("legal_name", "Empresa APIPAX") } } else "Empresa APIPAX" }
         } catch (_: Exception) { "Empresa APIPAX" }
         return CollectorSession(access, refresh, expires, userId, organizationId, collectorName, companyName)
     }
