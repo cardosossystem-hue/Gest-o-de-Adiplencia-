@@ -86,7 +86,7 @@ Deno.serve(async (req: Request) => {
     const name = String(body?.name ?? "").trim();
     const email = String(body?.email ?? "").trim().toLowerCase();
     const password = String(body?.password ?? "");
-    const permissions = Array.isArray(body?.permissions) ? body.permissions.filter((p: unknown) => typeof p === "string").slice(0, 30) : [];
+    const permissions = requestedRole === "collector" ? [] : (Array.isArray(body?.permissions) ? body.permissions.filter((p: unknown) => typeof p === "string").slice(0, 30) : []);
     if (name.length < 2) return json({ error: "Informe o nome completo do funcionário." }, 400);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Informe um e-mail válido para o login." }, 400);
     if (password.length < 8) return json({ error: "A senha deve ter pelo menos 8 caracteres." }, 400);
