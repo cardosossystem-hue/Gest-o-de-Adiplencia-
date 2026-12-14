@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         setContentView(scroll)
         text("APIPAX", 30f, true)
         text("Acesso móvel da empresa", 14f, false)
-        if (session == null) showLogin() else showTracking()
+        if (session == null) showLogin() else showWelcome()
     }
 
     private fun showLogin() {
@@ -75,7 +75,71 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showTracking() {
+    private fun showWelcome() {
+        root.gravity = Gravity.CENTER_HORIZONTAL
+        root.setPadding(30, 56, 30, 36)
+        val logo = TextView(this).apply {
+            text = "API PAX"
+            textSize = 38f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.rgb(13, 51, 75))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.02f
+        }
+        root.addView(logo, match())
+        text("SEJA BEM-VINDO", 15f, true).apply {
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.rgb(70, 91, 106))
+        }
+        text(session?.collectorName ?: "Cobrador", 17f, true).apply {
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.rgb(20, 107, 112))
+        }
+        text(session?.companyName ?: "Empresa cadastrada", 16f, false).apply { gravity = Gravity.CENTER }
+        val continueButton = button("Continuar").apply {
+            textSize = 17f
+            isAllCaps = false
+            setTextColor(android.graphics.Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(18, 107, 112))
+        }
+        root.addView(continueButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 58).apply {
+            topMargin = 18
+            bottomMargin = 14
+        })
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.1" } catch (_: Exception) { "1.0.1" }
+        text("APIPAX · VERSÃO $version", 12f, true).apply { gravity = Gravity.CENTER }
+        val ready = TextView(this).apply {
+            text = "APP PRONTO"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            setPadding(12, 9, 12, 9)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 12f
+                setColor(android.graphics.Color.rgb(20, 169, 145))
+            }
+        }
+        root.addView(ready, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = 34
+            rightMargin = 34
+            topMargin = 8
+            bottomMargin = 22
+        })
+        val instagram = TextView(this).apply {
+            text = "◎  CardososSystem"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.rgb(70, 91, 106))
+            setPadding(16, 12, 16, 12)
+            setOnClickListener {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.instagram.com/cardosossystem/")))
+            }
+        }
+        root.addView(instagram, match())
+        continueButton.setOnClickListener { showTrackingPanel() }
+    }
+
+    private fun showTrackingPanel() {
         text("Olá, ${session?.collectorName ?: "Cobrador"}", 23f, true)
         text(session?.companyName ?: "Empresa APIPAX", 16f, true)
         text("APIPAX · Gestão empresarial", 12f, false)
