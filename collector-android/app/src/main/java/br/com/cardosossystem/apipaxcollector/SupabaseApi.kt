@@ -54,6 +54,23 @@ object SupabaseApi {
         return CollectorSession(access, refresh, expires, userId, row.getString("organization_id"))
     }
 
+    fun registerDevice(session: CollectorSession, deviceId: String) {
+        val payload = JSONObject()
+            .put("organization_id", session.organizationId)
+            .put("collector_user_id", session.userId)
+            .put("device_id", deviceId)
+            .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
+            .put("active", true)
+        val request = Request.Builder()
+            .url("$BASE_URL/rest/v1/collector_devices?on_conflict=organization_id,device_id")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .header("Prefer", "resolution=ignore-duplicates,return=minimal")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        executeNoBody(request)
+    }
+
     fun refreshIfNeeded(session: CollectorSession): CollectorSession {
         if (session.expiresAt > System.currentTimeMillis() / 1000 + 120) return session
         val body = JSONObject().put("refresh_token", session.refreshToken).toString()
