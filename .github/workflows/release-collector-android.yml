@@ -1,0 +1,56 @@
+name: Release APIPAX Cobrador (APK assinado)
+
+on:
+  push:
+    tags:
+      - "collector-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  signed-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Restore permanent signing key
+        env:
+          APIPAX_KEYSTORE_BASE64: ${{ secrets.APIPAX_KEYSTORE_BASE64 }}
+          APIPAX_KEYSTORE_PASSWORD: ${{ secrets.APIPAX_KEYSTORE_PASSWORD }}
+          APIPAX_KEY_ALIAS: ${{ secrets.APIPAX_KEY_ALIAS }}
+          APIPAX_KEY_PASSWORD: ${{ secrets.APIPAX_KEY_PASSWORD }}
+        run: |
+          test -n "$APIPAX_KEYSTORE_BASE64" || (echo "Configure os 4 secrets APIPAX de assinatura nas configurações do repositório." && exit 1)
+          echo "$APIPAX_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/apipax-release.jks"
+          echo "APIPAX_KEYSTORE_FILE=$RUNNER_TEMP/apipax-release.jks" >> "$GITHUB_ENV"
+          echo "APIPAX_KEYSTORE_PASSWORD=$APIPAX_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "APIPAX_KEY_ALIAS=$APIPAX_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "APIPAX_KEY_PASSWORD=$APIPAX_KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        working-directory: collector-android
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Rename release APK
+        run: cp collector-android/app/build/outputs/apk/release/app-release.apk collector-android/app/build/outputs/apk/release/APIPAX-Cobrador.apk
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: APIPAX Cobrador ${{ github.ref_name }}
+          generate_release_notes: true
+          files: collector-android/app/build/outputs/apk/release/APIPAX-Cobrador.apk
