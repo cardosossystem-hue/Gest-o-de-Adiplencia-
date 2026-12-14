@@ -30,7 +30,7 @@ async function loadTenantData(){
  const {data:membership,error:memberError}=await supabase.from('organization_members').select('organization_id,role,permissions').eq('user_id',authenticatedUser.id).eq('active',true).single();
  if(memberError)throw memberError;tenantId=membership.organization_id;tenantRole=membership.role;tenantPermissions=Array.isArray(membership.permissions)?membership.permissions:[];try{const tenantCache=localStorage.getItem('apipax_v2_'+tenantId);db=tenantCache?JSON.parse(tenantCache):structuredClone(seed)}catch(e){db=structuredClone(seed)}db.clients=[];
  const {data:org,error:orgError}=await supabase.from('organizations').select('legal_name,trade_name,cnpj,email,phone,address,pix_key').eq('id',tenantId).single();if(orgError)throw orgError;
- db.companyInfo=org;db.company=org.trade_name;isDemoTenant=/AMBIENTE DE TESTE/i.test(org.trade_name);
+ db.companyInfo=org;db.company=org.trade_name;isDemoTenant=/AMBIENTE DE TESTE/i.test(org.trade_name);if(tenantRole==='collector'){db.clients=[];db.plans=[];return}
  const [customers,contracts,dependents,installments,plans]=await Promise.all([
   supabase.from('customers').select('*').eq('organization_id',tenantId).order('contract_number'),
   supabase.from('contracts_with_status').select('*').eq('organization_id',tenantId),
