@@ -1,0 +1,131 @@
+package br.com.cardosossystem.apipaxcollector
+
+import android.location.Location
+import android.os.Build
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+
+data class CollectorSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAt: Long,
+    val userId: String,
+    val organizationId: String
+)
+
+object SupabaseApi {
+    private const val BASE_URL = "https://jwlphtedjgdrdtdbclxo.supabase.co"
+    private const val PUBLISHABLE_KEY = "sb_publishable_WgZ9LGRovJvNEMdrwwc6JQ_X-eGYHbt"
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    fun signIn(email: String, password: String): CollectorSession {
+        val body = JSONObject().put("email", email).put("password", password).toString()
+        val request = Request.Builder()
+            .url("$BASE_URL/auth/v1/token?grant_type=password")
+            .header("apikey", PUBLISHABLE_KEY)
+            .post(body.toRequestBody(jsonType))
+            .build()
+        val auth = execute(request)
+        val user = auth.getJSONObject("user")
+        val userId = user.getString("id")
+        val access = auth.getString("access_token")
+        val refresh = auth.getString("refresh_token")
+        val expires = System.currentTimeMillis() / 1000 + auth.optLong("expires_in", 3600)
+        val membershipRequest = Request.Builder()
+            .url("$BASE_URL/rest/v1/organization_members?select=organization_id,role,active&user_id=eq.$userId&active=eq.true&role=eq.collector&limit=1")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer $access")
+            .get().build()
+        val membership = executeArray(membershipRequest)
+        if (membership.length() == 0) throw IllegalStateException("Este login não está vinculado a um cobrador ativo no APIPAX.")
+        val row = membership.getJSONObject(0)
+        return CollectorSession(access, refresh, expires, userId, row.getString("organization_id"))
+    }
+
+    fun refreshIfNeeded(session: CollectorSession): CollectorSession {
+        if (session.expiresAt > System.currentTimeMillis() / 1000 + 120) return session
+        val body = JSONObject().put("refresh_token", session.refreshToken).toString()
+        val request = Request.Builder()
+            .url("$BASE_URL/auth/v1/token?grant_type=refresh_token")
+            .header("apikey", PUBLISHABLE_KEY)
+            .post(body.toRequestBody(jsonType)).build()
+        val auth = execute(request)
+        return session.copy(
+            accessToken = auth.getString("access_token"),
+            refreshToken = auth.optString("refresh_token", session.refreshToken),
+            expiresAt = System.currentTimeMillis() / 1000 + auth.optLong("expires_in", 3600)
+        )
+    }
+
+    fun insertLocation(
+        session: CollectorSession,
+        location: Location,
+        deviceId: String,
+        batteryPercent: Int
+    ) {
+        val eventId = java.util.UUID.randomUUID().toString()
+        val payload = JSONObject()
+            .put("id", eventId)
+            .put("organization_id", session.organizationId)
+            .put("collector_user_id", session.userId)
+            .put("latitude", location.latitude)
+            .put("longitude", location.longitude)
+            .put("accuracy_m", if (location.hasAccuracy()) location.accuracy.toDouble() else JSONObject.NULL)
+            .put("recorded_at", Instant.ofEpochMilli(location.time).toString())
+            .put("source", "background")
+            .put("device_id", deviceId)
+            .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
+            .put("battery_percent", batteryPercent)
+            .put("is_mocked", if (Build.VERSION.SDK_INT >= 31) location.isMock else location.isFromMockProvider)
+        val request = Request.Builder()
+            .url("$BASE_URL/rest/v1/collector_locations?on_conflict=id")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .header("Prefer", "resolution=ignore-duplicates,return=minimal")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        executeNoBody(request)
+    }
+
+    private fun execute(request: Request): JSONObject {
+        http.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(apiError(text, response.code))
+            return JSONObject(text)
+        }
+    }
+
+    private fun executeArray(request: Request): JSONArray {
+        http.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(apiError(text, response.code))
+            return JSONArray(text)
+        }
+    }
+
+    private fun executeNoBody(request: Request) {
+        http.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(apiError(text, response.code))
+        }
+    }
+
+    private fun apiError(body: String, code: Int): String {
+        return try {
+            val json = JSONObject(body)
+            json.optString("message", json.optString("msg", json.optString("error_description", "Erro HTTP $code")))
+        } catch (_: Exception) { "Erro HTTP $code ao comunicar com o APIPAX." }
+    }
+}
