@@ -20,6 +20,7 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const seed={company:'Empresa demonstrativa',next:1,clients:[],employees:[]};
 let db=structuredClone(seed),tenantId=null,tenantRole=null,tenantPermissions=[],isDemoTenant=false;
 let page='dashboard',filter='Todos',deps=[],editId=null;
+let inventoryProducts=[],inventorySuppliers=[],inventoryMovements=[];
 const save=()=>localStorage.setItem('apipax_v2_'+(tenantId||'prelogin'),JSON.stringify({...db,clients:[]})),toast=t=>alert(t),date=s=>new Date(s+'T12:00:00'),days=(a,b)=>Math.floor((date(b)-date(a))/86400000);
 function addMonthsISO(iso,n){const d=date(iso),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return d.toISOString().slice(0,10)}
 const planCode=p=>String(p||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim(),getPlan=p=>db.plans?.find(x=>x.plan_code===planCode(p)),planName=p=>getPlan(p)?.plan_name||({bronze:'Bronze',prata:'Prata',ouro:'Ouro'}[planCode(p)]||p),planAmount=p=>Number(getPlan(p)?.monthly_amount||0),planLimit=p=>Number(getPlan(p)?.max_dependents||0),statusName=s=>({'ativo_em_dia':'Ativo (Em dia)','em_carencia':'Em carência','suspenso':'Suspenso','em_negociacao':'Em negociação','cancelado':'Cancelado'}[s]||'Em carência');
@@ -62,6 +63,7 @@ if(page==='dashboard'){$('#content').innerHTML=`<div class="grid">${stat('Client
 else if(page==='clients'){$('#content').innerHTML=`<div class="row between"><div><b>Cadastro de clientes</b><p class="hint">Campos obrigatórios: nome, CPF, RG, contato, endereço, nascimento, número, bairro, cidade, CEP e plano.</p></div><button class="primary" id="new">＋ Novo cliente</button></div><div class="panel"><input id="search" placeholder="Buscar nome, CPF ou contrato..." style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px"><div id="list">${table(db.clients)}</div></div>`;$('#new').onclick=()=>clientForm();$('#search').oninput=e=>$('#list').innerHTML=table(db.clients.filter(c=>(c.name+c.cpf+c.num).toLowerCase().includes(e.target.value.toLowerCase())))}
 else if(page==='contracts'){$('#content').innerHTML=`<div class="panel"><b>Gestão de contratos</b><p class="hint">Carência: 90 dias desde a primeira mensalidade paga E quitação das três primeiras. Suspensão: 3 mensalidades vencidas. Cancelamento manual.</p><div class="row" style="margin:12px 0">${['Todos','Ativo (Em dia)','Em carência','Em negociação','Suspenso','Cancelado'].map(s=>`<button class="filter ${filter===s?'active':''}" data-f="${s}">${s}</button>`).join('')}</div><input id="search" placeholder="Buscar cliente, CPF ou contrato..." style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px"><div id="list">${table(db.clients.filter(c=>filter==='Todos'||c.status===filter))}</div></div>`;$( '[data-f]' ).forEach(b=>b.onclick=()=>{filter=b.dataset.f;render()});$('#search').oninput=()=>$('#list').innerHTML=table(db.clients.filter(c=>(filter==='Todos'||c.status===filter)&&(c.name+c.cpf+c.num).toLowerCase().includes($('#search').value.toLowerCase())))}
 else if(page==='payments'){renderPayments()}
+else if(page==='stock'){renderStock()}
 else if(page==='reports'){renderReports()}
 else if(page==='company'){
  const info=db.companyInfo||{},addr=info.address||{};
@@ -86,6 +88,71 @@ else if(page==='company'){
 else if(page==='employees'){renderEmployees()}
 else{$('#content').innerHTML=`<div class="panel"><h3>${titles[page]}</h3><p class="hint">Módulo demonstrativo. A implementação completa será conectada ao banco de dados e às permissões da empresa.</p></div>`}}
 
+
+
+async function renderStock(){
+ const host=$('#content');host.innerHTML='<div class="panel">Carregando estoque e catálogo...</div>';
+ try{
+  const [pr,su,mv]=await Promise.all([
+   supabase.from('inventory_products').select('*').eq('organization_id',tenantId).order('name'),
+   supabase.from('inventory_suppliers').select('*').eq('organization_id',tenantId).order('name'),
+   supabase.from('inventory_movements').select('*,inventory_products(name,unit)').eq('organization_id',tenantId).order('created_at',{ascending:false}).limit(40)
+  ]);
+  for(const x of [pr,su,mv])if(x.error)throw x.error;
+  inventoryProducts=pr.data||[];inventorySuppliers=su.data||[];inventoryMovements=mv.data||[];
+  const low=inventoryProducts.filter(p=>Number(p.current_stock)<=Number(p.minimum_stock));
+  host.innerHTML='<div class="grid">'+stat('Produtos ativos',inventoryProducts.filter(p=>p.active).length,'No catálogo')+stat('Estoque baixo',low.length,'No limite mínimo ou abaixo')+stat('Unidades em estoque',inventoryProducts.reduce((s,p)=>s+Number(p.current_stock||0),0).toLocaleString('pt-BR'),'Saldo total')+stat('Fornecedores',inventorySuppliers.filter(s=>s.active).length,'Ativos')+'</div>'+
+  '<div class="panel"><div class="row between"><div><b>Estoque e catálogo</b><p class="hint">Produtos, fornecedores e movimentações da empresa atual. Toda entrada, saída ou ajuste gera histórico.</p></div><div class="row"><button class="soft" id="newSupplier">＋ Fornecedor</button><button class="primary" id="newProduct">＋ Produto</button></div></div>'+
+  '<div class="formgrid"><label class="field">Pesquisar produto<input id="stockSearch" placeholder="Nome, código ou categoria"></label><label class="field">Categoria<select id="stockCategory"><option value="">Todas as categorias</option>'+Array.from(new Set(inventoryProducts.map(p=>p.category||'Geral'))).sort().map(x=>'<option>'+escapeHtml(x)+'</option>').join('')+'</select></label></div>'+
+  '<div id="stockProductList" class="tablewrap" style="margin-top:12px"></div></div>'+
+  '<div class="panel"><div class="row between"><div><b>Fornecedores</b><p class="hint">Cadastro de fornecedores e contatos.</p></div><button class="soft" id="addSupplier2">＋ Cadastrar fornecedor</button></div>'+
+  (inventorySuppliers.length?'<div class="tablewrap"><table><thead><tr><th>Fornecedor</th><th>Contato</th><th>Telefone</th><th>Situação</th></tr></thead><tbody>'+inventorySuppliers.map(s=>'<tr><td>'+escapeHtml(s.name)+'</td><td>'+escapeHtml(s.contact_name||'—')+'</td><td>'+escapeHtml(s.phone||'—')+'</td><td>'+(s.active?'Ativo':'Inativo')+'</td></tr>').join('')+'</tbody></table></div>':'<p class="hint">Nenhum fornecedor cadastrado.</p>')+'</div>'+
+  '<div class="panel"><b>Histórico de movimentações</b><p class="hint">Últimas 40 movimentações registradas.</p>'+
+  (inventoryMovements.length?'<div class="tablewrap"><table><thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th>Quantidade</th><th>Saldo anterior</th><th>Novo saldo</th><th>Motivo</th></tr></thead><tbody>'+inventoryMovements.map(m=>'<tr><td>'+new Date(m.created_at).toLocaleString('pt-BR')+'</td><td>'+escapeHtml(m.inventory_products?.name||'Produto')+'</td><td>'+({entry:'Entrada',exit:'Saída',adjustment:'Ajuste'}[m.movement_type]||m.movement_type)+'</td><td>'+Number(m.quantity).toLocaleString('pt-BR')+' '+escapeHtml(m.inventory_products?.unit||'un')+'</td><td>'+Number(m.previous_stock).toLocaleString('pt-BR')+'</td><td>'+Number(m.new_stock).toLocaleString('pt-BR')+'</td><td>'+escapeHtml(m.reason||'—')+'</td></tr>').join('')+'</tbody></table></div>':'<p class="hint">Nenhuma movimentação registrada.</p>')+'</div>';
+  const draw=()=>{const q=$('#stockSearch').value.trim().toLowerCase(),cat=$('#stockCategory').value;const list=inventoryProducts.filter(p=>(!cat||p.category===cat)&&(p.name+' '+(p.sku||'')+' '+(p.category||'')).toLowerCase().includes(q));$('#stockProductList').innerHTML=list.length?'<table><thead><tr><th>Produto</th><th>Categoria</th><th>Fornecedor</th><th>Saldo</th><th>Mínimo</th><th>Custo</th><th>Venda</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+list.map(p=>'<tr><td><b>'+escapeHtml(p.name)+'</b><div class="hint">'+escapeHtml(p.sku||'Sem código')+'</div></td><td>'+escapeHtml(p.category)+'</td><td>'+escapeHtml(inventorySuppliers.find(s=>s.id===p.supplier_id)?.name||'—')+'</td><td><b>'+Number(p.current_stock).toLocaleString('pt-BR')+' '+escapeHtml(p.unit)+'</b></td><td>'+Number(p.minimum_stock).toLocaleString('pt-BR')+'</td><td>'+money(p.cost_price)+'</td><td>'+money(p.sale_price)+'</td><td>'+(p.active?(Number(p.current_stock)<=Number(p.minimum_stock)?'<span class="pill amber">Estoque baixo</span>':'<span class="pill green">Ativo</span>'):'<span class="pill red">Inativo</span>')+'</td><td><div class="row"><button class="soft" data-product-edit="'+p.id+'">Editar</button><button class="primary" data-product-move="'+p.id+'">Movimentar</button></div></td></tr>').join('')+'</tbody></table>':'<p class="hint">Nenhum produto encontrado. Cadastre o primeiro produto para começar.</p>'};
+  $('#stockSearch').oninput=draw;$('#stockCategory').onchange=draw;draw();
+  $('#newProduct').onclick=()=>stockProductForm();$('#newSupplier').onclick=()=>stockSupplierForm();$('#addSupplier2').onclick=()=>stockSupplierForm();
+  $('[data-product-edit]').forEach(b=>b.onclick=()=>stockProductForm(b.dataset.productEdit));
+  $('[data-product-move]').forEach(b=>b.onclick=()=>stockMovementForm(b.dataset.productMove));
+ }catch(err){host.innerHTML='<div class="panel"><b>Não foi possível carregar o estoque.</b><p class="hint"></p><button class="soft" id="retryStock">Tentar novamente</button></div>';host.querySelector('.hint').textContent=err.message||'Falha ao consultar o banco.';$('#retryStock').onclick=renderStock}
+}
+function stockProductForm(productId){
+ const p=inventoryProducts.find(x=>x.id===productId)||{name:'',sku:'',category:'Geral',description:'',unit:'un',cost_price:0,sale_price:0,minimum_stock:0,current_stock:0,supplier_id:'',active:true};
+ const editing=!!productId;
+ modal(editing?'Editar produto':'Novo produto', '<form id="stockProductForm"><div class="formgrid">'+
+ '<label class="field">Nome do produto<input name="name" required value="'+escapeHtml(p.name)+'"></label>'+
+ '<label class="field">Código / SKU<input name="sku" value="'+escapeHtml(p.sku||'')+'"></label>'+
+ '<label class="field">Categoria<input name="category" required list="stockCategories" value="'+escapeHtml(p.category||'Geral')+'"><datalist id="stockCategories">'+Array.from(new Set(inventoryProducts.map(x=>x.category))).map(x=>'<option value="'+escapeHtml(x)+'"></option>').join('')+'</datalist></label>'+
+ '<label class="field">Unidade<select name="unit">'+['un','cx','pct','kg','g','L','ml','m','par'].map(x=>'<option '+(p.unit===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+
+ '<label class="field">Fornecedor<select name="supplier_id"><option value="">Sem fornecedor</option>'+inventorySuppliers.map(s=>'<option value="'+s.id+'" '+(p.supplier_id===s.id?'selected':'')+'>'+escapeHtml(s.name)+'</option>').join('')+'</select></label>'+
+ '<label class="field">Preço de custo (R$)<input name="cost_price" type="number" min="0" step="0.01" required value="'+Number(p.cost_price||0)+'"></label>'+
+ '<label class="field">Preço de venda (R$)<input name="sale_price" type="number" min="0" step="0.01" required value="'+Number(p.sale_price||0)+'"></label>'+
+ '<label class="field">Estoque mínimo<input name="minimum_stock" type="number" min="0" step="0.001" required value="'+Number(p.minimum_stock||0)+'"></label>'+
+ (editing?'':'<label class="field">Estoque inicial<input name="initial_stock" type="number" min="0" step="0.001" value="0"></label>')+
+ '<label class="field full">Descrição / observações<textarea name="description">'+escapeHtml(p.description||'')+'</textarea></label>'+
+ '<label class="field full"><input name="active" type="checkbox" '+(p.active?'checked':'')+'> Produto ativo no catálogo</label></div><div class="row" style="margin-top:14px"><button class="primary" type="submit">Salvar produto</button></div></form>');
+ $('#stockProductForm').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget,fd=new FormData(form),btn=form.querySelector('[type=submit]');btn.disabled=true;try{
+  const payload={organization_id:tenantId,name:String(fd.get('name')).trim(),sku:String(fd.get('sku')||'').trim()||null,category:String(fd.get('category')).trim(),unit:String(fd.get('unit')),supplier_id:String(fd.get('supplier_id')||'')||null,cost_price:Number(fd.get('cost_price')),sale_price:Number(fd.get('sale_price')),minimum_stock:Number(fd.get('minimum_stock')),description:String(fd.get('description')||'').trim()||null,active:fd.has('active')};
+  if(!payload.name||!payload.category||[payload.cost_price,payload.sale_price,payload.minimum_stock].some(x=>!Number.isFinite(x)||x<0))throw new Error('Confira os campos e os valores informados.');
+  let saved;if(editing){const res=await supabase.from('inventory_products').update(payload).eq('id',productId).eq('organization_id',tenantId).select().single();if(res.error)throw res.error;saved=res.data}
+  else{const res=await supabase.from('inventory_products').insert(payload).select().single();if(res.error)throw res.error;saved=res.data;const initial=Number(fd.get('initial_stock')||0);if(initial>0){const mov=await supabase.from('inventory_movements').insert({organization_id:tenantId,product_id:saved.id,movement_type:'entry',quantity:initial,reason:'Estoque inicial do cadastro'});if(mov.error)throw new Error('Produto salvo, mas o estoque inicial não foi registrado: '+mov.error.message)}}
+  $('#modal').classList.add('hidden');await renderStock();toast('Produto salvo com sucesso.');
+ }catch(err){alert(err.message||'Não foi possível salvar o produto.')}finally{btn.disabled=false}
+ };
+}
+function stockSupplierForm(){
+ modal('Cadastrar fornecedor','<form id="stockSupplierForm"><div class="formgrid">'+
+ '<label class="field">Nome / razão social<input name="name" required></label><label class="field">Pessoa de contato<input name="contact_name"></label>'+
+ '<label class="field">Telefone / WhatsApp<input name="phone"></label><label class="field">E-mail<input name="email" type="email"></label>'+
+ '<label class="field">CPF / CNPJ<input name="document"></label><label class="field">Endereço<input name="address"></label>'+
+ '<label class="field full">Observações<textarea name="notes"></textarea></label></div><button class="primary" type="submit" style="margin-top:14px">Salvar fornecedor</button></form>');
+ $('#stockSupplierForm').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.currentTarget),btn=e.currentTarget.querySelector('[type=submit]');btn.disabled=true;try{const name=String(fd.get('name')).trim();if(!name)throw new Error('Informe o nome do fornecedor.');const {error}=await supabase.from('inventory_suppliers').insert({organization_id:tenantId,name,contact_name:String(fd.get('contact_name')||'').trim()||null,phone:String(fd.get('phone')||'').trim()||null,email:String(fd.get('email')||'').trim()||null,document:String(fd.get('document')||'').trim()||null,address:String(fd.get('address')||'').trim()||null,notes:String(fd.get('notes')||'').trim()||null});if(error)throw error;$('#modal').classList.add('hidden');await renderStock();toast('Fornecedor cadastrado.')}catch(err){alert(err.message||'Não foi possível salvar o fornecedor.')}finally{btn.disabled=false}};
+}
+function stockMovementForm(productId){
+ const p=inventoryProducts.find(x=>x.id===productId);if(!p)return;
+ modal('Movimentar estoque · '+escapeHtml(p.name),'<div class="panel"><b>Saldo atual: '+Number(p.current_stock).toLocaleString('pt-BR')+' '+escapeHtml(p.unit)+'</b><p class="hint">A saída não poderá ultrapassar o saldo disponível. O sistema registra o saldo anterior e posterior.</p></div><form id="stockMovementForm"><div class="formgrid"><label class="field">Tipo de movimentação<select name="movement_type"><option value="entry">Entrada</option><option value="exit">Saída</option><option value="adjustment">Ajuste para novo saldo</option></select></label><label class="field">Quantidade<input name="quantity" type="number" min="0.001" step="0.001" required></label><label class="field full">Motivo<input name="reason" required placeholder="Ex.: compra, consumo, perda, inventário"></label><label class="field full">Documento / referência<input name="reference" placeholder="Nota fiscal, pedido ou observação"></label></div><button class="primary" type="submit" style="margin-top:14px">Registrar movimentação</button></form>');
+ $('#stockMovementForm').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.currentTarget),btn=e.currentTarget.querySelector('[type=submit]');btn.disabled=true;try{const quantity=Number(fd.get('quantity'));if(!Number.isFinite(quantity)||quantity<=0)throw new Error('Informe uma quantidade maior que zero.');const {error}=await supabase.from('inventory_movements').insert({organization_id:tenantId,product_id:productId,movement_type:String(fd.get('movement_type')),quantity,reason:String(fd.get('reason')||'').trim()||null,reference:String(fd.get('reference')||'').trim()||null});if(error)throw error;$('#modal').classList.add('hidden');await renderStock();toast('Movimentação registrada e saldo atualizado.')}catch(err){alert(err.message||'Não foi possível movimentar o estoque.')}finally{btn.disabled=false}};
+}
 
 function renderReports(){
  const today=new Date(new Date().toDateString());
