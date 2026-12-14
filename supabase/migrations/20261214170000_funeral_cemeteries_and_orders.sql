@@ -72,4 +72,3 @@ drop policy if exists funeral_orders_delete on public.funeral_orders;
 create policy funeral_orders_delete on public.funeral_orders for delete to authenticated using (private.has_org_permission(organization_id,'Atendimento funerário'));
 grant select,insert,update,delete on public.cemeteries to authenticated;
 grant select,insert,update,delete on public.funeral_orders to authenticated;
-grant usage,select on all sequences in schema public to authenticated;
