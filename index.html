@@ -21,7 +21,8 @@ const seed={company:'PaxVigiense',next:1,clients:[],employees:[]};
 let db;try{db=JSON.parse(localStorage.getItem('apipax_v2'))||structuredClone(seed)}catch(e){db=JSON.parse(JSON.stringify(seed))}
 db.clients=[];let tenantId=null,tenantRole=null;
 let page='dashboard',filter='Todos',deps=[],editId=null;
-const save=()=>localStorage.setItem('apipax_v2',JSON.stringify({...db,clients:[]})),toast=t=>alert(t),date=s=>new Date(s+'T12:00:00'),days=(a,b)=>Math.floor((date(b)-date(a))/86400000);\nfunction addMonthsISO(iso,n){const d=date(iso),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return d.toISOString().slice(0,10)}
+const save=()=>localStorage.setItem('apipax_v2',JSON.stringify({...db,clients:[]})),toast=t=>alert(t),date=s=>new Date(s+'T12:00:00'),days=(a,b)=>Math.floor((date(b)-date(a))/86400000);
+function addMonthsISO(iso,n){const d=date(iso),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return d.toISOString().slice(0,10)}
 const planCode=p=>String(p||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim(),getPlan=p=>db.plans?.find(x=>x.plan_code===planCode(p)),planName=p=>getPlan(p)?.plan_name||({bronze:'Bronze',prata:'Prata',ouro:'Ouro'}[planCode(p)]||p),planAmount=p=>Number(getPlan(p)?.monthly_amount||0),planLimit=p=>Number(getPlan(p)?.max_dependents||0),statusName=s=>({'ativo_em_dia':'Ativo (Em dia)','em_carencia':'Em carência','suspenso':'Suspenso','cancelado':'Cancelado'}[s]||'Em carência');
 async function loadTenantData(){
  const {data:membership,error:memberError}=await supabase.from('organization_members').select('organization_id,role').eq('user_id',authenticatedUser.id).eq('active',true).single();
