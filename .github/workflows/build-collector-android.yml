@@ -32,10 +32,13 @@ jobs:
         working-directory: collector-android
         run: gradle :app:assembleDebug --no-daemon
 
+      - name: Rename APK with APIPAX brand
+        run: cp collector-android/app/build/outputs/apk/debug/app-debug.apk collector-android/app/build/outputs/apk/debug/APIPAX-Cobrador.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: apipax-cobrador-android-debug
-          path: collector-android/app/build/outputs/apk/debug/app-debug.apk
+          name: APIPAX-Cobrador
+          path: collector-android/app/build/outputs/apk/debug/APIPAX-Cobrador.apk
           if-no-files-found: error
           retention-days: 14
