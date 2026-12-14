@@ -143,7 +143,8 @@ class LocationTrackingService : Service() {
                         if (!item.isNull("accuracy")) accuracy = item.getDouble("accuracy").toFloat()
                     }
                     SupabaseApi.insertLocation(
-                        session, location, SecureStore.deviceId(this), item.optInt("battery", 0)
+                        session, location, SecureStore.deviceId(this), item.optInt("battery", 0),
+                        item.getString("event_id"), item.optBoolean("mocked", false)
                     )
                 } catch (e: Exception) {
                     Log.w(TAG, "Localização ficará na fila para nova tentativa", e)
