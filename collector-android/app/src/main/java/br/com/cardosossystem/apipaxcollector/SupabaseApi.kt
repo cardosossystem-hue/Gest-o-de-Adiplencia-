@@ -92,7 +92,8 @@ object SupabaseApi {
         deviceId: String,
         batteryPercent: Int,
         eventId: String,
-        isMocked: Boolean
+        isMocked: Boolean,
+        source: String = "background"
     ) {
         val payload = JSONObject()
             .put("id", eventId)
@@ -102,7 +103,7 @@ object SupabaseApi {
             .put("longitude", location.longitude)
             .put("accuracy_m", if (location.hasAccuracy()) location.accuracy.toDouble() else JSONObject.NULL)
             .put("recorded_at", Instant.ofEpochMilli(location.time).toString())
-            .put("source", "background")
+            .put("source", source)
             .put("device_id", deviceId)
             .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
             .put("battery_percent", batteryPercent)
