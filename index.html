@@ -148,7 +148,8 @@ function funeralOrderForm(id){
  '<label class="field">Falecido(a) — nome completo<input name="deceased_name" required value="'+escapeHtml(item.deceased_name)+'"></label>'+
  '<label class="field">Documento do falecido<input name="deceased_document" value="'+escapeHtml(item.deceased_document||'')+'"></label>'+
  '<label class="field">Número da D.O.<input name="do_number" maxlength="40" value="'+escapeHtml(item.do_number||'')+'" placeholder="Número da Declaração de Óbito"></label>'+
- '<label class="field">Imagem da D.O. (JPG, PNG ou WEBP)<input name="do_image" type="file" accept="image/jpeg,image/png,image/webp"></label>'+\n (item.do_image_path?'<div class="field"><span class="hint">Já existe uma imagem anexada.</span><button type="button" class="soft" id="viewDoImage">Visualizar imagem da D.O.</button></div>':'')+
+ '<label class="field">Imagem da D.O. (JPG, PNG ou WEBP)<input name="do_image" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
+ (item.do_image_path?'<div class="field"><span class="hint">Já existe uma imagem anexada.</span><button type="button" class="soft" id="viewDoImage">Visualizar imagem da D.O.</button></div>':'')+
  '<label class="field">Responsável pelo atendimento<input name="responsible_name" required value="'+escapeHtml(item.responsible_name)+'"></label>'+
  '<label class="field">Telefone do responsável<input name="responsible_phone" required value="'+escapeHtml(item.responsible_phone)+'"></label>'+
  '<label class="field full">Cliente / titular do contrato<select name="customer_id"><option value="">Sem vínculo com cliente</option>'+customerOptions+'</select></label>'+
