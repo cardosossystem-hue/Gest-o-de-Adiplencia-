@@ -29,3 +29,15 @@ using (
     else false
   end
 );
+
+drop policy if exists "funeral_do_delete_org_permission" on storage.objects;
+create policy "funeral_do_delete_org_permission"
+on storage.objects for delete to authenticated
+using (
+  bucket_id = 'funeral-do-documents'
+  and case
+    when (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    then private.has_org_permission(((storage.foldername(name))[1])::uuid, 'Atendimento funerário')
+    else false
+  end
+);
