@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Looper
+import android.os.Handler
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -52,6 +53,15 @@ class CollectorLocationService : Service(), LocationListener {
     private val securePrefs by lazy { securePreferences() }
     private val queuePrefs by lazy { getSharedPreferences(QUEUE_PREFS, Context.MODE_PRIVATE) }
     private var started = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val retryQueue = object : Runnable {
+        override fun run() {
+            if (started) {
+                flushQueue()
+                handler.postDelayed(this, 60_000L)
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -81,6 +91,8 @@ class CollectorLocationService : Service(), LocationListener {
         }
         startForeground(NOTIFICATION_ID, notification())
         startLocationUpdates()
+        handler.removeCallbacks(retryQueue)
+        handler.postDelayed(retryQueue, 60_000L)
         return START_STICKY
     }
 
@@ -155,10 +167,10 @@ class CollectorLocationService : Service(), LocationListener {
         started = true
         try {
             if (locations.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, 60_000L, 25f, this, Looper.getMainLooper())
+                locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, 60_000L, 0f, this, Looper.getMainLooper())
             }
             if (locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                locations.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 60_000L, 50f, this, Looper.getMainLooper())
+                locations.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 60_000L, 0f, this, Looper.getMainLooper())
             }
             val provider = if (fine && locations.isProviderEnabled(LocationManager.GPS_PROVIDER))
                 LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
@@ -289,6 +301,7 @@ class CollectorLocationService : Service(), LocationListener {
     }
 
     private fun stopTracking() {
+        handler.removeCallbacks(retryQueue)
         try { locations.removeUpdates(this) } catch (_: Exception) {}
         started = false
         securePrefs.edit().clear().apply()
@@ -298,6 +311,7 @@ class CollectorLocationService : Service(), LocationListener {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(retryQueue)
         try { locations.removeUpdates(this) } catch (_: Exception) {}
         io.shutdown()
         super.onDestroy()
