@@ -11,6 +11,9 @@ Este projeto é o núcleo técnico de rastreamento do smartphone fornecido pela 
 - Notificação permanente e explícita enquanto o rastreamento está ativo, com ação para encerrar.
 - Solicitações de localização de alta precisão em intervalo aproximado de 60 segundos e/ou 35 metros (o Android pode ajustar a frequência).
 - Envio para `collector_locations` com `source=background`, organização, cobrador, instalação, modelo, bateria, precisão, horário e indicador de localização simulada.
+- Registro inicial do aparelho na tabela `collector_devices`, vinculando instalação, modelo, empresa e cobrador.
+- Cadastro administrativo do WhatsApp oficial de cobrança no painel GPS, associado ao aparelho cadastrado; o WhatsApp não é usado como fonte de localização.
+- Comando técnico `LocationTrackingService.capturePaymentLocation(context)` para registrar uma coordenada independente com `source=payment` no instante da baixa. O gancho está pronto, mas só será chamado pelo fluxo de baixa quando a interface do cobrador for implementada.
 - Fila local para tentar sincronizar novamente quando a rede voltar; IDs idempotentes evitam duplicação quando a API confirma uma repetição.
 - Renovação de sessão pelo refresh token.
 
