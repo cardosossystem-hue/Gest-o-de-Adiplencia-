@@ -1,0 +1,1 @@
+alter view public.contracts_with_status set (security_invoker = true);
