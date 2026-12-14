@@ -97,10 +97,10 @@ async function renderFuneral(){
  try{
   const [cem,orders]=await Promise.all([
    supabase.from('cemeteries').select('*').eq('organization_id',tenantId).order('name'),
-   supabase.from('funeral_orders').select('*,cemeteries(name),customers(full_name,contract_number)').eq('organization_id',tenantId).order('created_at',{ascending:false}).limit(100)
+   supabase.from('funeral_orders').select('*').eq('organization_id',tenantId).order('created_at',{ascending:false}).limit(100)
   ]);
   for(const r of [cem,orders])if(r.error)throw r.error;
-  const cemeteries=cem.data||[],rows=orders.data||[];window.__apipaxCemeteries=cemeteries;window.__apipaxFuneralOrders=rows;
+  const cemeteries=cem.data||[],rows=orders.data||[];const cemeteryById=new Map(cemeteries.map(x=>[x.id,x]));const customerById=new Map(db.clients.map(x=>[x.id,x]));rows.forEach(x=>{x.cemeteries=cemeteryById.get(x.cemetery_id)||null;x.customers=customerById.get(x.customer_id)||null});window.__apipaxCemeteries=cemeteries;window.__apipaxFuneralOrders=rows;
   const activeCem=cemeteries.filter(x=>x.active);
   const open=rows.filter(x=>['open','in_progress'].includes(x.status)).length;
   const completed=rows.filter(x=>x.status==='completed').length;
