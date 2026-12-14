@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         val scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll)
         text("APIPAX", 30f, true)
-        text("Aplicativo corporativo de localização e sincronização", 16f, false)
+        text("Acesso móvel da empresa", 14f, false)
         if (session == null) showLogin() else showTracking()
     }
 
@@ -76,8 +76,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showTracking() {
-        text("Conta corporativa conectada", 21f, true)
-        text("Empresa vinculada: ${session?.organizationId}", 13f, false)
+        text("Olá, ${session?.collectorName ?: "Cobrador"}", 23f, true)
+        text(session?.companyName ?: "Empresa APIPAX", 16f, true)
+        text("APIPAX · Gestão empresarial", 12f, false)
+        text("Desenvolvido por CardososSystem", 11f, false)
         text("A localização periódica é registrada apenas durante a jornada ativada neste aparelho. A empresa deve informar previamente o funcionário sobre esta finalidade e os horários de rastreamento.", 14f, false)
         val disclosure = CheckBox(this).apply {
             text = "Estou ciente de que, ao iniciar, o GPS deste aparelho corporativo será compartilhado com a empresa enquanto o rastreamento estiver ativo."
@@ -155,12 +157,12 @@ class MainActivity : ComponentActivity() {
 
     private fun parseSession(raw: String): CollectorSession? = try {
         val j = JSONObject(raw)
-        CollectorSession(j.getString("access"), j.getString("refresh"), j.getLong("expires"), j.getString("user"), j.getString("org"))
+        CollectorSession(j.getString("access"), j.getString("refresh"), j.getLong("expires"), j.getString("user"), j.getString("org"), j.optString("collector_name", "Cobrador"), j.optString("company_name", "Empresa APIPAX"))
     } catch (_: Exception) { null }
 
     private fun sessionJson(s: CollectorSession) = JSONObject()
         .put("access", s.accessToken).put("refresh", s.refreshToken).put("expires", s.expiresAt)
-        .put("user", s.userId).put("org", s.organizationId).toString()
+        .put("user", s.userId).put("org", s.organizationId).put("collector_name", s.collectorName).put("company_name", s.companyName).toString()
 
     override fun onDestroy() {
         executor.shutdown()
