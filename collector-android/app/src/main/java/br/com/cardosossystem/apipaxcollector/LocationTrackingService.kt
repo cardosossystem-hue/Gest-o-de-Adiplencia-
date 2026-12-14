@@ -41,7 +41,8 @@ class LocationTrackingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        beginLocationUpdates()
+        if (callback == null) beginLocationUpdates()
+        if (intent?.action == ACTION_CAPTURE_PAYMENT) capturePaymentLocation()
         return START_STICKY
     }
 
@@ -101,7 +102,22 @@ class LocationTrackingService : Service() {
         }
     }
 
-    private fun enqueueAndSync(location: Location) {
+    private fun enqueueAndSync(location: Location) = queueLocation(location, "background")
+
+    private fun capturePaymentLocation() {
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        try {
+            val token = com.google.android.gms.tasks.CancellationTokenSource()
+            fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, token.token)
+                .addOnSuccessListener { location -> if (location != null) queueLocation(location, "payment") }
+                .addOnFailureListener { error -> Log.w(TAG, "Não foi possível capturar a posição no momento da baixa", error) }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Permissão de localização indisponível para a baixa", e)
+        }
+    }
+
+    private fun queueLocation(location: Location, source: String) {
         executor.execute {
             try {
                 val owner = loadSession() ?: return@execute
@@ -112,6 +128,7 @@ class LocationTrackingService : Service() {
                     .put("event_id", java.util.UUID.randomUUID().toString())
                     .put("owner_user_id", owner.userId)
                     .put("owner_organization_id", owner.organizationId)
+                    .put("source", source)
                     .put("lat", location.latitude)
                     .put("lng", location.longitude)
                     .put("accuracy", if (location.hasAccuracy()) location.accuracy.toDouble() else JSONObject.NULL)
@@ -153,7 +170,8 @@ class LocationTrackingService : Service() {
                     }
                     SupabaseApi.insertLocation(
                         session, location, SecureStore.deviceId(this), item.optInt("battery", 0),
-                        item.getString("event_id"), item.optBoolean("mocked", false)
+                        item.getString("event_id"), item.optBoolean("mocked", false),
+                        item.optString("source", "background")
                     )
                 } catch (e: Exception) {
                     Log.w(TAG, "Localização ficará na fila para nova tentativa", e)
@@ -198,12 +216,18 @@ class LocationTrackingService : Service() {
         const val SESSION_KEY = "session"
         const val QUEUE_KEY = "location_queue"
         const val ACTION_STOP = "br.com.cardosossystem.apipaxcollector.STOP_TRACKING"
+        const val ACTION_CAPTURE_PAYMENT = "br.com.cardosossystem.apipaxcollector.CAPTURE_PAYMENT_LOCATION"
         private const val CHANNEL_ID = "apipax_location_tracking"
         private const val NOTIFICATION_ID = 8301
         private const val TAG = "APIPAX-GPS"
 
         fun start(context: Context) {
             val intent = Intent(context, LocationTrackingService::class.java)
+            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun capturePaymentLocation(context: Context) {
+            val intent = Intent(context, LocationTrackingService::class.java).setAction(ACTION_CAPTURE_PAYMENT)
             androidx.core.content.ContextCompat.startForegroundService(context, intent)
         }
     }
