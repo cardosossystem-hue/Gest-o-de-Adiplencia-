@@ -118,7 +118,8 @@ function openBatchPayment(clientId){
  };
  updateTotal();
 }
-function receiptFallback(r){modal('Pagamento registrado — recibo pronto',`<p>O pagamento foi salvo. O navegador bloqueou a abertura automática da impressão.</p><p class="hint">Recibo nº ${escapeHtml(r.receipt_number)} · ${escapeHtml(r.customer_name)} · ${money(r.total_amount)}</p><button class="primary" id="openReceiptAgain">Abrir recibo para imprimir</button>`);$('#openReceiptAgain').onclick=()=>{const w=window.open('','_blank');if(w)writeReceipt(w,r);else alert('Permita pop-ups para abrir a impressão do recibo.')}}\nfunction writeReceipt(w,r){
+function receiptFallback(r){modal('Pagamento registrado — recibo pronto',`<p>O pagamento foi salvo. O navegador bloqueou a abertura automática da impressão.</p><p class="hint">Recibo nº ${escapeHtml(r.receipt_number)} · ${escapeHtml(r.customer_name)} · ${money(r.total_amount)}</p><button class="primary" id="openReceiptAgain">Abrir recibo para imprimir</button>`);$('#openReceiptAgain').onclick=()=>{const w=window.open('','_blank');if(w)writeReceipt(w,r);else alert('Permita pop-ups para abrir a impressão do recibo.')}}
+function writeReceipt(w,r){
  const company=r.company||{},a=company.address||{},method=({cash:'Dinheiro / espécie',pix:'Pix',debit:'Cartão de débito',credit:'Cartão de crédito',office:'Recebido no escritório',carnet_pix:'Carnê / Pix',collector:'Recebido pelo cobrador',other:'Outra forma'})[r.payment_method]||r.payment_method;
  const address=[a.street||a.address_line||a.logradouro,a.number,a.neighborhood,a.city,a.state,a.postal_code||a.cep].filter(Boolean).join(', ');
  const esc=escapeHtml,paid=new Date(r.paid_at).toLocaleString('pt-BR'),installmentLines=(r.installments||[]).map(i=>'<div class="row"><span>Parcela '+esc(i.number)+' · venc. '+esc(i.due_date)+'</span><b>'+Number(i.amount).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+'</b></div>').join('');
