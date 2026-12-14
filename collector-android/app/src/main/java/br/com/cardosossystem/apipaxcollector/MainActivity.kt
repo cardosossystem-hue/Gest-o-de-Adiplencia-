@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
         setContentView(scroll)
         text("APIPAX", 30f, true)
         text("Acesso móvel da empresa", 14f, false)
-        if (session == null) showLogin() else { if (!trackingConsentAccepted()) showTrackingConsent() else { if (hasLocationPermissions()) LocationTrackingService.start(this); showWelcome() } }
+        if (session == null) showLogin() else { if (!trackingConsentAccepted()) showTrackingConsent() else { if (getPreferences(MODE_PRIVATE).getBoolean("tracking_enabled", false) && hasLocationPermissions()) LocationTrackingService.start(this); showWelcome() } }
     }
 
     private fun showLogin() {
@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
                     SecureStore.put(this, LocationTrackingService.SESSION_KEY, sessionJson(newSession))
                     runOnUiThread {
                         session = newSession
+                        if (trackingConsentAccepted()) getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
                         showScreen()
                     }
                 } catch (e: Exception) {
@@ -193,7 +194,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveTrackingConsentAndStart() {
-        getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_consent_accepted", true).apply()
+        getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_consent_accepted", true).putBoolean("tracking_enabled", true).apply()
         try { LocationTrackingService.start(this) } catch (_: Exception) {}
         showScreen()
     }
@@ -212,14 +213,20 @@ class MainActivity : ComponentActivity() {
         root.addView(logout, match())
         start.setOnClickListener {
             if (!hasLocationPermissions()) { requestPermissionsNow(); status.text = "Autorize novamente a localização e as notificações." }
-            else { LocationTrackingService.start(this); status.text = "Solicitação enviada para retomar a jornada." }
+            else {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
+                LocationTrackingService.start(this)
+                status.text = "Solicitação enviada para retomar a jornada."
+            }
         }
         stop.setOnClickListener {
             stopService(Intent(this, LocationTrackingService::class.java))
+            getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", false).apply()
             status.text = "Jornada encerrada neste aparelho."
         }
         logout.setOnClickListener {
             stopService(Intent(this, LocationTrackingService::class.java))
+            getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", false).apply()
             SecureStore.remove(this, LocationTrackingService.SESSION_KEY)
             session = null
             showScreen()
