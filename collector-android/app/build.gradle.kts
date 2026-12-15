@@ -18,6 +18,10 @@ android {
     namespace = "br.com.cardosossystem.apipaxcollector"
     compileSdk = 35
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "br.com.cardosossystem.apipaxcollector"
         minSdk = 26
