@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
         hint = hintText
         inputType = type
         textSize = 15f
-        singleLine = true
+        isSingleLine = true
         setTextColor(INK)
         setHintTextColor(MUTED)
         setPadding(dp(14), 0, dp(14), 0)
