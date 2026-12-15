@@ -52,6 +52,9 @@ class MainActivity : ComponentActivity() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         // Exige autenticação após encerramento do processo. A sessão segura continua disponível
         // para o serviço de GPS, mas não mantém o usuário autenticado na abertura do app.
+        // Ao abrir o app para autenticação, encerra uma jornada anterior e remove a notificação persistente.
+        // Ao avançar em Continuar, a jornada autorizada poderá ser iniciada novamente.
+        stopService(Intent(this, LocationTrackingService::class.java))
         session = null
         showLogin()
     }
