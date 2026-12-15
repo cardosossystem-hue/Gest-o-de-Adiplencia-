@@ -15,11 +15,14 @@ import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.content.Context
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -75,7 +78,7 @@ class MainActivity : ComponentActivity() {
         page.addView(card, pageParams())
         addWordmark(card, 34f)
         addText(card, "Acesse sua conta", 23f, INK, true, 0, 0, 0, 5)
-        addText(card, "Entre com seu usuário e senha para acessar o APIPAX Cobrador.", 14f, MUTED, false, 0, 0, 0, 18)
+        addText(card, "Área restrita do cobrador. Informe seus dados para continuar.", 14f, MUTED, false, 0, 0, 0, 20)
 
         val username = input("Nome de usuário", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         val password = input("Senha", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -92,6 +95,10 @@ class MainActivity : ComponentActivity() {
                 status.text = "Informe seu nome de usuário e sua senha."
                 return@setOnClickListener
             }
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                .hideSoftInputFromWindow(password.windowToken, 0)
+            username.clearFocus()
+            password.clearFocus()
             enter.isEnabled = false
             status.text = "Validando acesso..."
             executor.execute {
@@ -215,17 +222,27 @@ class MainActivity : ComponentActivity() {
         shell.addView(refresh, LinearLayout.LayoutParams(-1, dp(48)))
     }
 
+    // Cada etapa ocupa a tela inteira. O conteúdo fica centralizado e só permite
+    // rolagem interna em aparelhos muito baixos ou quando o teclado está aberto.
     private fun centeredPage(): LinearLayout {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(22), dp(18), dp(22), dp(18))
         }
-        frame.addView(page, FrameLayout.LayoutParams(-1, -1))
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            addView(page, ScrollView.LayoutParams(-1, -1))
+        }
+        frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         return page
     }
 
-    private fun pageParams() = LinearLayout.LayoutParams(-1, -2).apply {
+    private fun pageParams() = LinearLayout.LayoutParams(
+        minOf(resources.displayMetrics.widthPixels - dp(44), dp(440)), -2
+    ).apply {
         gravity = Gravity.CENTER
     }
 
@@ -294,8 +311,15 @@ class MainActivity : ComponentActivity() {
         setTextColor(Color.WHITE)
         background = GradientDrawable().apply {
             setColor(TEAL)
-            cornerRadius = dp(10).toFloat()
+            cornerRadius = dp(12).toFloat()
         }
+        backgroundTintList = null
+        minHeight = dp(54)
+        minimumHeight = dp(54)
+        minimumWidth = dp(120)
+        setPadding(dp(18), dp(12), dp(18), dp(12))
+        stateListAnimator = null
+        elevation = dp(2).toFloat()
     }
 
     private fun secondaryButton(label: String) = Button(this).apply {
@@ -305,9 +329,15 @@ class MainActivity : ComponentActivity() {
         setTextColor(NAVY)
         background = GradientDrawable().apply {
             setColor(Color.WHITE)
-            cornerRadius = dp(10).toFloat()
+            cornerRadius = dp(12).toFloat()
             setStroke(dp(1), LINE)
         }
+        backgroundTintList = null
+        minHeight = dp(48)
+        minimumHeight = dp(48)
+        minimumWidth = dp(120)
+        setPadding(dp(16), dp(10), dp(16), dp(10))
+        stateListAnimator = null
     }
 
     private fun buttonParams(height: Int) = LinearLayout.LayoutParams(-1, dp(height)).apply { topMargin = dp(4) }
