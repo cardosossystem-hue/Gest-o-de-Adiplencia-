@@ -273,7 +273,7 @@ Deno.serve(async (req: Request) => {
       boleto_url: boletoUrl || null, created_by: user.id,
     }).select("id").single();
     if (chargeError || !chargeRow) return reply({ error: chargeError?.message ?? "Não foi possível registrar a cobrança." }, 400);
-    const metadata = { charge_id: chargeRow.id, amount, due_date: due, description, payment_method: method, pix_key: pixKey || null, pix_copy_paste: pixCopy || null, boleto_url: boletoUrl || null };
+    const metadata = { charge_id: chargeRow.id, amount, due_date: due, description, payment_method: method, pix_key: pixKey || null, pix_copy_paste: pixCopy || null, boleto_url: boletoUrl || null, document_type: String(body?.document_type ?? ""), document_number: String(body?.document_number ?? ""), issue_date: new Date().toISOString().slice(0,10), issuer: body?.issuer && typeof body.issuer === "object" ? body.issuer : null, payer: body?.payer && typeof body.payer === "object" ? body.payer : null };
     const { error: noticeError } = await admin.from("platform_notifications").insert({
       organization_id: orgId, event_type: "billing_charge_" + chargeRow.id, title: "Nova cobrança da assinatura APIPAX",
       message: "Foi disponibilizada uma cobrança de R$ " + amount.toFixed(2).replace(".", ",") + " com vencimento em " + due + ".",
