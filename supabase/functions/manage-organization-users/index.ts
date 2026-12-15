@@ -65,12 +65,13 @@ Deno.serve(async (req: Request) => {
     const employees = await Promise.all((members ?? []).map(async (member) => {
       const [{ data: userResult }, { data: profile }] = await Promise.all([
         admin.auth.admin.getUserById(member.user_id),
-        admin.from("user_profiles").select("full_name").eq("user_id", member.user_id).maybeSingle(),
+        admin.from("user_profiles").select("full_name, username").eq("user_id", member.user_id).maybeSingle(),
       ]);
       return {
         id: member.id,
         user_id: member.user_id,
         name: profile?.full_name ?? userResult?.user?.user_metadata?.full_name ?? "",
+        username: profile?.username ?? "",
         email: userResult?.user?.email ?? "",
         role: member.role,
         permissions: Array.isArray(member.permissions) ? member.permissions : [],
@@ -91,6 +92,16 @@ Deno.serve(async (req: Request) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Informe um e-mail válido para o login." }, 400);
     if (password.length < 8) return json({ error: "A senha deve ter pelo menos 8 caracteres." }, 400);
 
+    const baseUsername = name.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\\.|\\.$/g, "").slice(0, 28) || "funcionario";
+    let username = baseUsername;
+    for (let suffix = 2; suffix < 10000; suffix++) {
+      const { data: taken } = await admin.from("user_profiles").select("user_id").ilike("username", username).maybeSingle();
+      if (!taken) break;
+      username = `${baseUsername.slice(0, 24)}.${suffix}`;
+    }
+    const { data: usernameTaken } = await admin.from("user_profiles").select("user_id").ilike("username", username).maybeSingle();
+    if (usernameTaken) return json({ error: "Não foi possível gerar um nome de usuário exclusivo. Tente novamente." }, 409);
+
     const { data: created, error: createError } = await admin.auth.admin.createUser({
       email,
       password,
@@ -101,7 +112,7 @@ Deno.serve(async (req: Request) => {
 
     const userId = created.user.id;
     const { error: profileError } = await admin.from("user_profiles").upsert({
-      user_id: userId, full_name: name, platform_role: "user",
+      user_id: userId, full_name: name, username, platform_role: "user",
     }, { onConflict: "user_id" });
     if (profileError) {
       await admin.auth.admin.deleteUser(userId);
@@ -120,7 +131,7 @@ Deno.serve(async (req: Request) => {
       await admin.auth.admin.deleteUser(userId);
       return json({ error: insertError.message.includes("organization_id_user_id") ? "Este usuário já está vinculado a esta empresa." : "Não foi possível vincular o funcionário à empresa: " + insertError.message }, 400);
     }
-    return json({ success: true, employee: { id: member.id, user_id: userId, name, email, role: requestedRole, permissions, active: true } }, 201);
+    return json({ success: true, employee: { id: member.id, user_id: userId, name, username, email, role: requestedRole, permissions, active: true } }, 201);
   }
 
   if (action === "update") {
