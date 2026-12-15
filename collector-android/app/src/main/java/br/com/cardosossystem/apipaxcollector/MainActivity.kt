@@ -205,14 +205,44 @@ class MainActivity : ComponentActivity() {
         currentScreen = Screen.WELCOME
         setupFrame()
         val page = centeredPage()
-        val card = card()
-        page.addView(card, pageParams())
-        addWordmark(card, 38f)
-        addText(card, "SEJA BEM-VINDO", 15f, MUTED, true, 0, 24, 0, 8).gravity = Gravity.CENTER
-        addText(card, session?.collectorName ?: "Cobrador", 20f, TEAL, true, 0, 0, 0, 5).gravity = Gravity.CENTER
-        addText(card, session?.companyName ?: "Empresa vinculada", 15f, INK, false, 0, 0, 0, 24).gravity = Gravity.CENTER
-        val continueButton = primaryButton("Continuar")
-        card.addView(continueButton, buttonParams(56))
+        val welcomeCard = card().apply {
+            setPadding(dp(28), dp(30), dp(28), dp(26))
+            elevation = dp(5).toFloat()
+        }
+        page.addView(welcomeCard, pageParams())
+
+        // Tela intermediária de usuário autenticado conforme a referência aprovada:
+        // fundo claro, marca em destaque, identificação, botão Continuar e status/versão.
+        addWordmark(welcomeCard, 42f)
+
+        val ready = TextView(this).apply {
+            text = "●  APP PRONTO"
+            textSize = 10f
+            letterSpacing = 0.10f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(TEAL)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(229, 247, 241))
+                cornerRadius = dp(30).toFloat()
+            }
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+        }
+        welcomeCard.addView(ready, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER
+            topMargin = dp(2)
+            bottomMargin = dp(24)
+        })
+
+        addText(welcomeCard, "SEJA BEM-VINDO", 13f, MUTED, true, 0, 0, 0, 10).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.10f
+        }
+        addText(welcomeCard, session?.collectorName ?: "Cobrador", 23f, INK, true, 0, 0, 0, 8).gravity = Gravity.CENTER
+        addText(welcomeCard, session?.companyName ?: "Empresa vinculada", 15f, MUTED, false, 0, 0, 0, 28).gravity = Gravity.CENTER
+
+        val continueButton = primaryButton("Continuar  →")
+        welcomeCard.addView(continueButton, buttonParams(56))
         continueButton.setOnClickListener {
             if (!trackingConsentAccepted()) showConsent()
             else {
@@ -224,7 +254,10 @@ class MainActivity : ComponentActivity() {
                 showHome()
             }
         }
-        addText(card, "APIPAX · Acesso do cobrador", 11f, MUTED, false, 0, 20, 0, 0).gravity = Gravity.CENTER
+
+        addText(welcomeCard, "APIPAX  ·  Aplicativo do cobrador", 11f, MUTED, false, 0, 22, 0, 5).gravity = Gravity.CENTER
+        addText(welcomeCard, "Versão ${BuildConfig.VERSION_NAME}", 10f, MUTED, false, 0, 0, 0, 8).gravity = Gravity.CENTER
+        addText(welcomeCard, "Desenvolvido por CardososSystem", 10f, TEAL, true, 0, 0, 0, 0).gravity = Gravity.CENTER
     }
 
     private fun showConsent() {
