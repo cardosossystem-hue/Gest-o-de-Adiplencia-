@@ -3,14 +3,22 @@ package br.com.cardosossystem.apipaxcollector
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,199 +29,289 @@ import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private val executor = Executors.newSingleThreadExecutor()
-    private lateinit var root: LinearLayout
+    private lateinit var frame: FrameLayout
     private var session: CollectorSession? = null
+    private var currentScreen = Screen.LOGIN
+
+    private enum class Screen { LOGIN, WELCOME, CONSENT, HOME }
+
     private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (hasLocationPermissions()) {
-            if (!trackingConsentAccepted()) saveTrackingConsentAndStart()
-            else { LocationTrackingService.start(this); showScreen() }
-        } else showScreen()
+            if (!trackingConsentAccepted()) saveTrackingConsent()
+            showHome()
+        } else showConsent()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = NAVY
+        window.navigationBarColor = Color.WHITE
+        if (Build.VERSION.SDK_INT >= 26) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        // Exige autenticação após encerramento do processo. A sessão segura continua disponível
+        // para o serviço de GPS, mas não mantém o usuário autenticado na abertura do app.
         session = null
-        showScreen()
+        showLogin()
     }
 
-    private fun showScreen() {
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(28, 32, 28, 28)
-            gravity = Gravity.CENTER_HORIZONTAL
+    private fun setupFrame() {
+        frame = FrameLayout(this).apply {
+            setBackgroundColor(BG)
+            fitsSystemWindows = true
         }
-        val scroll = ScrollView(this).apply { addView(root) }
-        val refresh = SwipeRefreshLayout(this).apply {
-            setOnRefreshListener {
-                if (session != null) LocationTrackingService.syncPending(this@MainActivity)
-                postDelayed({ isRefreshing = false }, 1100)
-            }
-            addView(scroll)
-        }
-        setContentView(refresh)
-        text("APIPAX", 30f, true)
-        text("Acesso móvel da empresa", 14f, false)
-        if (session == null) showLogin() else { if (!trackingConsentAccepted()) showTrackingConsent() else { if (getPreferences(MODE_PRIVATE).getBoolean("tracking_enabled", false) && hasLocationPermissions()) LocationTrackingService.start(this); showWelcome() } }
+        setContentView(frame)
     }
 
     private fun showLogin() {
-        text("Acesso do cobrador", 21f, true)
-        text("Entre com seu nome de usuário e senha cadastrados pela empresa. Somente cobradores ativos podem acessar.", 14f, false)
-        val email = EditText(this).apply { hint = "Nome de usuário"; inputType = 33; setSingleLine(true) }
-        val password = EditText(this).apply { hint = "Senha"; inputType = 129 }
-        root.addView(email, match())
-        root.addView(password, match())
-        val status = text("A localização não será iniciada durante o login.", 13f, false)
-        val login = button("Entrar")
-        root.addView(login, match())
-        login.setOnClickListener {
-            login.isEnabled = false
+        currentScreen = Screen.LOGIN
+        setupFrame()
+        val page = centeredPage()
+        val card = card()
+        page.addView(card, pageParams())
+        addWordmark(card, 34f)
+        addText(card, "Acesse sua conta", 23f, INK, true, 0, 0, 0, 5)
+        addText(card, "Entre com seu usuário e senha para acessar o APIPAX Cobrador.", 14f, MUTED, false, 0, 0, 0, 18)
+
+        val username = input("Nome de usuário", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        val password = input("Senha", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        card.addView(username, fieldParams())
+        card.addView(password, fieldParams())
+
+        val status = addText(card, "Acesso restrito a funcionários autorizados.", 12f, MUTED, false, 0, 5, 0, 10)
+        val enter = primaryButton("Entrar")
+        card.addView(enter, buttonParams(54))
+        enter.setOnClickListener {
+            val userValue = username.text.toString().trim()
+            val passValue = password.text.toString()
+            if (userValue.isBlank() || passValue.isBlank()) {
+                status.text = "Informe seu nome de usuário e sua senha."
+                return@setOnClickListener
+            }
+            enter.isEnabled = false
             status.text = "Validando acesso..."
             executor.execute {
                 try {
-                    val newSession = SupabaseApi.signIn(email.text.toString().trim(), password.text.toString())
+                    val newSession = SupabaseApi.signIn(userValue, passValue)
                     SupabaseApi.registerDevice(newSession, SecureStore.deviceId(this))
                     SecureStore.put(this, LocationTrackingService.SESSION_KEY, sessionJson(newSession))
                     runOnUiThread {
                         session = newSession
-                        if (trackingConsentAccepted()) getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
-                        showScreen()
+                        password.text.clear()
+                        showWelcome()
                     }
                 } catch (e: Exception) {
                     runOnUiThread {
-                        status.text = e.message ?: "Não foi possível entrar."
-                        login.isEnabled = true
+                        status.text = e.message ?: "Não foi possível entrar. Confira os dados."
+                        enter.isEnabled = true
                     }
                 }
             }
         }
+        addText(card, "Desenvolvido por CardososSystem", 11f, MUTED, false, 0, 20, 0, 0).gravity = Gravity.CENTER
     }
 
     private fun showWelcome() {
-        root.gravity = Gravity.CENTER_HORIZONTAL
-        root.setPadding(30, 56, 30, 36)
-        val logo = TextView(this).apply {
-            text = "APIPAX"
-            textSize = 38f
-            gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.rgb(13, 51, 75))
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            letterSpacing = 0.02f
+        currentScreen = Screen.WELCOME
+        setupFrame()
+        val page = centeredPage()
+        val card = card()
+        page.addView(card, pageParams())
+        addWordmark(card, 38f)
+        addText(card, "SEJA BEM-VINDO", 15f, MUTED, true, 0, 24, 0, 8).gravity = Gravity.CENTER
+        addText(card, session?.collectorName ?: "Cobrador", 20f, TEAL, true, 0, 0, 0, 5).gravity = Gravity.CENTER
+        addText(card, session?.companyName ?: "Empresa vinculada", 15f, INK, false, 0, 0, 0, 24).gravity = Gravity.CENTER
+        val continueButton = primaryButton("Continuar")
+        card.addView(continueButton, buttonParams(56))
+        continueButton.setOnClickListener {
+            if (!trackingConsentAccepted()) showConsent()
+            else {
+                // O serviço só inicia ao avançar para a área de trabalho, nunca na tela de login.
+                if (hasLocationPermissions()) {
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
+                    try { LocationTrackingService.start(this) } catch (_: Exception) {}
+                }
+                showHome()
+            }
         }
-        root.addView(logo, match())
-        text("SEJA BEM-VINDO", 15f, true).apply {
-            gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.rgb(70, 91, 106))
+        addText(card, "APIPAX · Acesso do cobrador", 11f, MUTED, false, 0, 20, 0, 0).gravity = Gravity.CENTER
+    }
+
+    private fun showConsent() {
+        currentScreen = Screen.CONSENT
+        setupFrame()
+        val page = centeredPage()
+        val card = card()
+        page.addView(card, pageParams())
+        addWordmark(card, 32f)
+        addText(card, "Localização da jornada", 22f, INK, true, 0, 20, 0, 8)
+        addText(card, "Para registrar rotas e visitas durante o expediente, o APIPAX precisa da localização deste aparelho. A localização será compartilhada com a empresa vinculada à sua conta.", 14f, MUTED, false, 0, 0, 0, 12)
+        addText(card, "Enquanto a localização em segundo plano estiver ativa, o Android exige uma notificação permanente informando que o serviço está ativo.", 13f, MUTED, false, 0, 0, 0, 18)
+        val status = addText(card, "Esta confirmação será solicitada uma única vez por instalação.", 12f, MUTED, false, 0, 0, 0, 12)
+        val accept = primaryButton("Aceitar e continuar")
+        card.addView(accept, buttonParams(54))
+        accept.setOnClickListener {
+            if (hasLocationPermissions()) {
+                saveTrackingConsent()
+                getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
+                try { LocationTrackingService.start(this) } catch (_: Exception) {}
+                showHome()
+            } else {
+                status.text = "Autorize a localização e as notificações para continuar."
+                requestPermissionsNow()
+            }
         }
-        text(session?.collectorName ?: "Cobrador", 17f, true).apply {
-            gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.rgb(20, 107, 112))
+        val later = secondaryButton("Agora não")
+        card.addView(later, buttonParams(48))
+        later.setOnClickListener { showHome() }
+    }
+
+    private fun showHome() {
+        currentScreen = Screen.HOME
+        setupFrame()
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(22), dp(20), dp(18))
         }
-        text(session?.companyName ?: "Empresa cadastrada", 16f, false).apply { gravity = Gravity.CENTER }
-        val continueButton = button("Continuar").apply {
-            textSize = 17f
-            isAllCaps = false
-            setTextColor(android.graphics.Color.WHITE)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(18, 107, 112))
+        frame.addView(shell, FrameLayout.LayoutParams(-1, -1))
+        val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        shell.addView(header)
+        addWordmark(header, 29f)
+        addText(header, session?.companyName ?: "Empresa", 14f, MUTED, false, 0, 2, 0, 2)
+        addText(header, "Olá, ${session?.collectorName ?: "Cobrador"}", 22f, INK, true, 0, 22, 0, 4)
+        addText(header, "Sua área de trabalho está pronta.", 14f, MUTED, false, 0, 0, 0, 18)
+
+        val content = card()
+        shell.addView(content, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(6); bottomMargin = dp(14) })
+        addText(content, "APIPAX Cobrador", 19f, INK, true, 0, 0, 0, 8)
+        addText(content, "A navegação será apresentada em telas próprias, sem uma página longa. As áreas operacionais serão organizadas conforme as referências visuais do aplicativo.", 14f, MUTED, false, 0, 0, 0, 12)
+        val sync = secondaryButton("Sincronizar agora")
+        content.addView(sync, buttonParams(48))
+        sync.setOnClickListener {
+            if (session != null && hasLocationPermissions() && trackingConsentAccepted()) {
+                try { LocationTrackingService.syncPending(this) } catch (_: Exception) {}
+            }
         }
-        root.addView(continueButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 58).apply {
-            topMargin = 18
-            bottomMargin = 14
-        })
-        val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.1" } catch (_: Exception) { "1.0.1" }
-        text("APIPAX · VERSÃO $version", 12f, true).apply { gravity = Gravity.CENTER }
-        val ready = TextView(this).apply {
-            text = "APP PRONTO"
+        val refresh = SwipeRefreshLayout(this).apply {
+            setOnRefreshListener {
+                if (session != null && hasLocationPermissions() && trackingConsentAccepted()) {
+                    try { LocationTrackingService.syncPending(this@MainActivity) } catch (_: Exception) {}
+                }
+                postDelayed({ isRefreshing = false }, 900)
+            }
+        }
+        // O gesto de atualizar fica restrito ao painel atual, não envolve o login nem a tela de boas-vindas.
+        val panelText = TextView(this).apply {
+            text = "Puxe para baixo para sincronizar os dados."
             textSize = 12f
             gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.WHITE)
-            setPadding(12, 9, 12, 9)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 12f
-                setColor(android.graphics.Color.rgb(20, 169, 145))
-            }
+            setTextColor(MUTED)
         }
-        root.addView(ready, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = 34
-            rightMargin = 34
-            topMargin = 8
-            bottomMargin = 22
-        })
-        val instagram = TextView(this).apply {
-            text = "◎  CardososSystem"
-            textSize = 13f
+        refresh.addView(panelText)
+        shell.addView(refresh, LinearLayout.LayoutParams(-1, dp(48)))
+    }
+
+    private fun centeredPage(): LinearLayout {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.rgb(70, 91, 106))
-            setPadding(16, 12, 16, 12)
-            setOnClickListener {
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.instagram.com/cardosossystem/")))
-            }
+            setPadding(dp(22), dp(18), dp(22), dp(18))
         }
-        root.addView(instagram, match())
-        val updateStatus = text("Verificando atualizações...", 12f, false).apply { gravity = Gravity.CENTER }
-        val updateButton = button("Atualizar APIPAX").apply {
-            visibility = android.view.View.GONE
-            isAllCaps = false
-        }
-        root.addView(updateButton, match())
-        AppUpdater.check(this) { update, error ->
-            if (update != null) {
-                updateStatus.text = "Nova versão disponível: " + update.version
-                updateButton.visibility = android.view.View.VISIBLE
-                updateButton.setOnClickListener {
-                    updateButton.isEnabled = false
-                    updateStatus.text = "Baixando atualização..."
-                    AppUpdater.downloadAndInstall(this, update) { installError ->
-                        updateButton.isEnabled = true
-                        updateStatus.text = installError ?: "Confirme a instalação na tela do Android."
-                    }
-                }
-            } else {
-                updateStatus.text = if (error == null) "Aplicativo atualizado" else "Não foi possível verificar atualizações agora."
-            }
-        }
-        continueButton.setOnClickListener { showTrackingPanel() }
+        frame.addView(page, FrameLayout.LayoutParams(-1, -1))
+        return page
     }
 
-    private fun trackingConsentAccepted(): Boolean =
-        getPreferences(MODE_PRIVATE).getBoolean("tracking_consent_accepted", false)
+    private fun pageParams() = LinearLayout.LayoutParams(-1, -2).apply {
+        gravity = Gravity.CENTER
+    }
 
-    private fun showTrackingConsent() {
-        root.gravity = Gravity.CENTER_VERTICAL
-        root.setPadding(28, 36, 28, 28)
-        text("Ativar localização da jornada", 23f, true)
-        text("Olá, " + (session?.collectorName ?: "Cobrador"), 18f, true)
-        text(session?.companyName ?: "Empresa cadastrada", 16f, false)
-        text("Para registrar rotas e visitas durante o expediente, o APIPAX precisa da localização deste aparelho corporativo enquanto a jornada estiver em andamento.", 15f, false)
-        text("A localização será compartilhada com a empresa vinculada à sua conta. Enquanto o serviço estiver ativo, o Android exibirá uma notificação permanente informando que o serviço APIPAX está ativo.", 14f, false)
-        text("Esta confirmação será solicitada uma única vez por instalação. Se o aplicativo for desinstalado e instalado novamente, a confirmação será apresentada outra vez.", 14f, false)
-        val status = text("Leia as informações e escolha se deseja ativar a localização.", 13f, false)
-        val accept = button("Aceitar e ativar localização")
-        root.addView(accept, match())
-        val decline = button("Agora não")
-        root.addView(decline, match())
-        accept.setOnClickListener {
-            if (hasLocationPermissions()) saveTrackingConsentAndStart()
-            else { status.text = "Autorize a localização precisa e as notificações do APIPAX."; requestPermissionsNow() }
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(24), dp(26), dp(24), dp(24))
+        background = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = dp(18).toFloat()
+            setStroke(dp(1), LINE)
         }
-        decline.setOnClickListener {
-            status.text = "A localização não foi ativada. Para usar as rotas e registrar visitas, será necessário aceitar a localização da jornada."
+        elevation = dp(3).toFloat()
+    }
+
+    private fun addWordmark(parent: LinearLayout, size: Float) {
+        val word = SpannableString("APIPAX")
+        word.setSpan(ForegroundColorSpan(NAVY), 0, 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        word.setSpan(ForegroundColorSpan(TEAL), 3, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val mark = TextView(this).apply {
+            text = word
+            textSize = size
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            letterSpacing = -0.035f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+        parent.addView(mark, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun addText(parent: LinearLayout, value: String, size: Float, color: Int, bold: Boolean,
+                        left: Int, top: Int, right: Int, bottom: Int): TextView {
+        val view = TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, 0, 0, 0)
+        }
+        parent.addView(view, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(left), dp(top), dp(right), dp(bottom))
+        })
+        return view
+    }
+
+    private fun input(hintText: String, type: Int) = EditText(this).apply {
+        hint = hintText
+        inputType = type
+        textSize = 15f
+        singleLine = true
+        setTextColor(INK)
+        setHintTextColor(MUTED)
+        setPadding(dp(14), 0, dp(14), 0)
+        background = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = dp(10).toFloat()
+            setStroke(dp(1), LINE)
         }
     }
 
-    private fun saveTrackingConsentAndStart() {
-        getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_consent_accepted", true).putBoolean("tracking_enabled", true).apply()
-        try { LocationTrackingService.start(this) } catch (_: Exception) {}
-        showScreen()
+    private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) }
+
+    private fun primaryButton(label: String) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 16f
+        setTextColor(Color.WHITE)
+        background = GradientDrawable().apply {
+            setColor(TEAL)
+            cornerRadius = dp(10).toFloat()
+        }
     }
 
-    private fun showTrackingPanel() {
-        text("Olá, " + (session?.collectorName ?: "Cobrador"), 23f, true)
-        text(session?.companyName ?: "Empresa APIPAX", 16f, true)
-        text("APIPAX · Gestão empresarial", 12f, false)
-        text("Desenvolvido por CardososSystem", 11f, false)
-        val status = text("Sua sessão está conectada. A sincronização acontece automaticamente durante a jornada.", 14f, false)
-        status.text = "Sua sessão está conectada. A sincronização da jornada ocorre automaticamente enquanto o serviço autorizado estiver ativo."
+    private fun secondaryButton(label: String) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 14f
+        setTextColor(NAVY)
+        background = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = dp(10).toFloat()
+            setStroke(dp(1), LINE)
+        }
+    }
+
+    private fun buttonParams(height: Int) = LinearLayout.LayoutParams(-1, dp(height)).apply { topMargin = dp(4) }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun trackingConsentAccepted() = getPreferences(MODE_PRIVATE).getBoolean("tracking_consent_accepted", false)
+
+    private fun saveTrackingConsent() {
+        getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_consent_accepted", true).apply()
     }
 
     private fun hasLocationPermissions(): Boolean {
@@ -230,33 +328,22 @@ class MainActivity : ComponentActivity() {
         locationPermissionLauncher.launch(permissions.toTypedArray())
     }
 
-    private fun text(value: String, size: Float, bold: Boolean): TextView {
-        val view = TextView(this).apply {
-            text = value
-            textSize = size
-            setPadding(0, 10, 0, 10)
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
-        root.addView(view, match())
-        return view
-    }
-
-    private fun button(label: String) = Button(this).apply { text = label }
-    private fun match() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-        bottomMargin = 12
-    }
-
-    private fun parseSession(raw: String): CollectorSession? = try {
-        val j = JSONObject(raw)
-        CollectorSession(j.getString("access"), j.getString("refresh"), j.getLong("expires"), j.getString("user"), j.getString("org"), j.optString("collector_name", "Cobrador"), j.optString("company_name", "Empresa APIPAX"))
-    } catch (_: Exception) { null }
-
     private fun sessionJson(s: CollectorSession) = JSONObject()
         .put("access", s.accessToken).put("refresh", s.refreshToken).put("expires", s.expiresAt)
-        .put("user", s.userId).put("org", s.organizationId).put("collector_name", s.collectorName).put("company_name", s.companyName).toString()
+        .put("user", s.userId).put("org", s.organizationId).put("collector_name", s.collectorName)
+        .put("company_name", s.companyName).toString()
 
     override fun onDestroy() {
         executor.shutdown()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val NAVY = Color.rgb(13, 51, 75)
+        private const val TEAL = Color.rgb(20, 139, 130)
+        private const val INK = Color.rgb(18, 43, 61)
+        private const val MUTED = Color.rgb(113, 129, 141)
+        private const val BG = Color.rgb(241, 246, 247)
+        private const val LINE = Color.rgb(220, 231, 235)
     }
 }
