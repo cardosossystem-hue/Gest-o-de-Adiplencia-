@@ -73,21 +73,86 @@ class MainActivity : ComponentActivity() {
     private fun showLogin() {
         currentScreen = Screen.LOGIN
         setupFrame()
+
+        // Recria a identidade da tela de login do sistema APIPAX:
+        // cartão centralizado, apresentação azul-petróleo e formulário branco.
         val page = centeredPage()
-        val card = card()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), LINE)
+            }
+            clipToOutline = true
+            elevation = dp(8).toFloat()
+        }
         page.addView(card, pageParams())
-        addWordmark(card, 34f)
-        addText(card, "Acesse sua conta", 23f, INK, true, 0, 0, 0, 5)
-        addText(card, "Área restrita do cobrador. Informe seus dados para continuar.", 14f, MUTED, false, 0, 0, 0, 20)
+
+        val story = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(28), dp(26), dp(28), dp(26))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(NAVY, BLUE, TEAL)
+            ).apply { cornerRadius = dp(22).toFloat() }
+        }
+        card.addView(story, LinearLayout.LayoutParams(-1, -2))
+        addWordmark(story, 32f, true)
+        val tag = TextView(this).apply {
+            text = "●  PLATAFORMA DE GESTÃO"
+            textSize = 10f
+            letterSpacing = 0.10f
+            setTextColor(MINT)
+            setPadding(0, dp(8), 0, dp(14))
+        }
+        story.addView(tag)
+        val headline = TextView(this).apply {
+            text = "Gestão clara. Cuidado em cada detalhe."
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setLineSpacing(dp(2).toFloat(), 1.0f)
+        }
+        story.addView(headline)
+        val copy = TextView(this).apply {
+            text = "Organize sua operação, acompanhe suas visitas e mantenha as informações da sua empresa em um só lugar."
+            textSize = 13f
+            setTextColor(Color.rgb(198, 220, 227))
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+            setPadding(0, dp(10), 0, dp(12))
+        }
+        story.addView(copy)
+        val storyFoot = TextView(this).apply {
+            text = "APIPAX · Aplicativo do cobrador\nUma solução CardososSystem"
+            textSize = 11f
+            setTextColor(Color.rgb(205, 226, 231))
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+        }
+        story.addView(storyFoot)
+
+        val formSide = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(28), dp(30), dp(28), dp(26))
+            setBackgroundColor(Color.WHITE)
+        }
+        card.addView(formSide, LinearLayout.LayoutParams(-1, -2))
+        val eyebrow = addText(formSide, "ÁREA RESTRITA DO COBRADOR", 10f, TEAL, true, 0, 0, 0, 8)
+        eyebrow.letterSpacing = 0.10f
+        addText(formSide, "Acesse sua conta", 26f, INK, true, 0, 0, 0, 8)
+        addText(formSide, "Informe seus dados para continuar no aplicativo.", 13f, MUTED, false, 0, 0, 0, 22)
 
         val username = input("Nome de usuário", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
-        val password = input("Senha", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        card.addView(username, fieldParams())
-        card.addView(password, fieldParams())
+        val password = input("Sua senha", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        cardField(formSide, "USUÁRIO", username)
+        cardField(formSide, "SENHA", password)
 
-        val status = addText(card, "Acesso restrito a funcionários autorizados.", 12f, MUTED, false, 0, 5, 0, 10)
-        val enter = primaryButton("Entrar")
-        card.addView(enter, buttonParams(54))
+        val status = addText(formSide, "Conexão segura · Acesso protegido", 11f, MUTED, false, 0, 6, 0, 8)
+        val enter = primaryButton("ACESSAR PAINEL   →")
+        card.addView(enter, LinearLayout.LayoutParams(-1, dp(54)).apply {
+            setMargins(dp(28), dp(0), dp(28), dp(12))
+        })
         enter.setOnClickListener {
             val userValue = username.text.toString().trim()
             val passValue = password.text.toString()
@@ -119,7 +184,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        addText(card, "Desenvolvido por CardososSystem", 11f, MUTED, false, 0, 20, 0, 0).gravity = Gravity.CENTER
+        addText(card, "Desenvolvido por CardososSystem", 10f, MUTED, false, 0, 8, 0, 18).gravity = Gravity.CENTER
+    }
+
+    private fun cardField(parent: LinearLayout, label: String, field: EditText) {
+        val caption = TextView(this).apply {
+            text = label
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(MUTED)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        }
+        parent.addView(caption, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(6)
+        })
+        parent.addView(field, fieldParams().apply { bottomMargin = dp(14) })
     }
 
     private fun showWelcome() {
@@ -234,7 +313,7 @@ class MainActivity : ComponentActivity() {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             clipToPadding = false
-            addView(page, ScrollView.LayoutParams(-1, -1))
+            addView(page, FrameLayout.LayoutParams(-1, -1))
         }
         frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         return page
@@ -257,10 +336,10 @@ class MainActivity : ComponentActivity() {
         elevation = dp(3).toFloat()
     }
 
-    private fun addWordmark(parent: LinearLayout, size: Float) {
+    private fun addWordmark(parent: LinearLayout, size: Float, light: Boolean = false) {
         val word = SpannableString("APIPAX")
-        word.setSpan(ForegroundColorSpan(NAVY), 0, 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        word.setSpan(ForegroundColorSpan(TEAL), 3, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        word.setSpan(ForegroundColorSpan(if (light) Color.WHITE else NAVY), 0, 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        word.setSpan(ForegroundColorSpan(MINT), 3, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val mark = TextView(this).apply {
             text = word
             textSize = size
@@ -376,6 +455,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         private val NAVY = Color.rgb(13, 51, 75)
         private val TEAL = Color.rgb(20, 139, 130)
+        private val BLUE = Color.rgb(18, 107, 112)
+        private val MINT = Color.rgb(103, 224, 193)
         private val INK = Color.rgb(18, 43, 61)
         private val MUTED = Color.rgb(113, 129, 141)
         private val BG = Color.rgb(241, 246, 247)
