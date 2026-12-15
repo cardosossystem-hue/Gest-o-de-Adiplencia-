@@ -14,7 +14,7 @@
 <script type="module">
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./supabase-config.js";
-const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage, storageKey: 'apipax-auth-session' } });
 let authenticatedUser = null;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const seed={company:'Empresa demonstrativa',next:1,clients:[],employees:[]};
