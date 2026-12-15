@@ -14,7 +14,17 @@
 <script type="module">
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./supabase-config.js";
-const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage, storageKey: 'apipax-auth-session' } });
+// Mantém a sessão entre atualizações e migra sessões gravadas pela chave padrão antiga do Supabase.
+const authStorageKey = 'apipax-auth-session';
+try {
+  if (!localStorage.getItem(authStorageKey)) {
+    const legacySession = localStorage.getItem('sb-jwlphtedjgdrdtdbclxo-auth-token');
+    if (legacySession) localStorage.setItem(authStorageKey, legacySession);
+  }
+} catch (storageError) {
+  console.warn('Não foi possível verificar a sessão salva do APIPAX:', storageError);
+}
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage, storageKey: authStorageKey } });
 let authenticatedUser = null;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const seed={company:'Empresa demonstrativa',next:1,clients:[],employees:[]};
@@ -614,7 +624,7 @@ document.addEventListener('click',async e=>{
   try{const {data,error}=await supabase.rpc('record_installment_payment',{p_installment_id:installmentId,p_payment_method:method,p_paid_at:paidAt+'T12:00:00',p_external_reference:null});if(error)throw error;await loadTenantData();const refreshed=db.clients.find(x=>x.contractId===pay.dataset.contract);render();if(refreshed){const action=document.querySelector('[data-manage="'+refreshed.id+'"]');if(action)action.click()}else $('#modal').classList.add('hidden');}catch(err){alert(err.message||'Não foi possível registrar o pagamento.');pay.disabled=false;pay.textContent='Registrar pagamento'}
  }
 });
-supabase.auth.onAuthStateChange((event,session)=>{authenticatedUser=session?.user??null;if(event==='PASSWORD_RECOVERY'||(new URLSearchParams(window.location.search).has('reset-password')&&session)){showRecovery();return}if(recoveryMode)return;if(event==='SIGNED_OUT'){appLoadPromise=null;showLogin();return}if(session?.user)queueMicrotask(()=>showApp())});
+supabase.auth.onAuthStateChange((event,session)=>{if(session?.user)authenticatedUser=session.user;if(event==='PASSWORD_RECOVERY'||(new URLSearchParams(window.location.search).has('reset-password')&&session)){showRecovery();return}if(recoveryMode)return;if(event==='SIGNED_OUT'||event==='USER_DELETED'){authenticatedUser=null;appLoadPromise=null;showLogin();return}if(session?.user)queueMicrotask(()=>showApp())});
 const {data:sessionData,error:sessionError}=await supabase.auth.getSession();if(sessionError)console.error('Falha ao restaurar sessão:',sessionError);
 authenticatedUser=sessionData?.session?.user??null;
 if(new URLSearchParams(window.location.search).has('reset-password')&&sessionData?.session){showRecovery();}else if(authenticatedUser){showApp();}else{showLogin();}
