@@ -7,8 +7,6 @@ on:
     paths:
       - 'collector-android/**'
       - '.github/workflows/build-collector-android.yml'
-    tags:
-      - "collector-v*"
   workflow_dispatch:
 
 permissions:
