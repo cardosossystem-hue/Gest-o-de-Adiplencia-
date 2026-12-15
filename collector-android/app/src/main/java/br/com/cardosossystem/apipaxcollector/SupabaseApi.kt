@@ -32,10 +32,10 @@ object SupabaseApi {
         .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    fun signIn(email: String, password: String): CollectorSession {
-        val body = JSONObject().put("email", email).put("password", password).toString()
+    fun signIn(username: String, password: String): CollectorSession {
+        val body = JSONObject().put("username", username.trim().lowercase()).put("password", password).toString()
         val request = Request.Builder()
-            .url("$BASE_URL/auth/v1/token?grant_type=password")
+            .url("$BASE_URL/functions/v1/collector-username-login")
             .header("apikey", PUBLISHABLE_KEY)
             .post(body.toRequestBody(jsonType))
             .build()
