@@ -22,6 +22,13 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Spinner
+import android.widget.ArrayAdapter
+import android.print.PrintManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.text.Html
+import java.time.LocalDate
 import android.widget.ScrollView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -172,7 +179,7 @@ class MainActivity : ComponentActivity() {
             executor.execute {
                 try {
                     val newSession = SupabaseApi.signIn(userValue, passValue)
-                    SupabaseApi.registerDevice(newSession, SecureStore.deviceId(this))
+                    if (newSession.role == "collector") SupabaseApi.registerDevice(newSession, SecureStore.deviceId(this))
                     SecureStore.put(this, LocationTrackingService.SESSION_KEY, sessionJson(newSession))
                     runOnUiThread {
                         session = newSession
@@ -247,7 +254,7 @@ class MainActivity : ComponentActivity() {
         }
         brand.addView(wordmark)
 
-        addText(page, "SEJA BEM-VINDO", 13f, MUTED, false, 0, 4, 0, 8).apply {
+        addText(page, if (session?.role == "seller") "ÁREA DO VENDEDOR" else "SEJA BEM-VINDO", 13f, MUTED, false, 0, 4, 0, 8).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.06f
         }
@@ -276,10 +283,9 @@ class MainActivity : ComponentActivity() {
             leftMargin = dp(8); rightMargin = dp(8); topMargin = dp(2)
         })
         continueButton.setOnClickListener {
-            if (!trackingConsentAccepted()) showConsent()
+            if (session?.role == "collector" && !trackingConsentAccepted()) showConsent()
             else {
-                // O serviço só inicia depois da confirmação do usuário.
-                if (hasLocationPermissions()) {
+                if (session?.role == "collector" && hasLocationPermissions()) {
                     getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
                     try { LocationTrackingService.start(this) } catch (_: Exception) {}
                 }
@@ -342,7 +348,120 @@ class MainActivity : ComponentActivity() {
         later.setOnClickListener { showHome() }
     }
 
+    private fun showSellerHome() {
+        currentScreen = Screen.HOME
+        setupFrame()
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        val panel = card()
+        scroll.addView(panel)
+        addWordmark(panel, 28f)
+        addText(panel, session?.companyName ?: "Empresa", 13f, MUTED, false, 0, 0, 0, 4)
+        addText(panel, "Olá, " + (session?.collectorName ?: "Vendedor"), 21f, INK, true, 0, 16, 0, 4)
+        addText(panel, "Nova proposta de adesão", 17f, TEAL, true, 0, 14, 0, 6)
+        addText(panel, "A proposta será enviada ao escritório. O contrato só será criado após a confirmação.", 13f, MUTED, false, 0, 0, 0, 16)
+        val name=input("Nome completo", android.text.InputType.TYPE_CLASS_TEXT)
+        val cpf=input("CPF", android.text.InputType.TYPE_CLASS_NUMBER)
+        val rg=input("RG", android.text.InputType.TYPE_CLASS_TEXT)
+        val phone=input("Telefone / WhatsApp", android.text.InputType.TYPE_CLASS_PHONE)
+        val birth=input("Nascimento AAAA-MM-DD", android.text.InputType.TYPE_CLASS_DATETIME)
+        val email=input("E-mail (opcional)", android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val address=input("Logradouro", android.text.InputType.TYPE_CLASS_TEXT)
+        val number=input("Número", android.text.InputType.TYPE_CLASS_TEXT)
+        val complement=input("Complemento", android.text.InputType.TYPE_CLASS_TEXT)
+        val neighborhood=input("Bairro", android.text.InputType.TYPE_CLASS_TEXT)
+        val city=input("Cidade", android.text.InputType.TYPE_CLASS_TEXT)
+        val state=input("UF", android.text.InputType.TYPE_CLASS_TEXT)
+        val postal=input("CEP", android.text.InputType.TYPE_CLASS_NUMBER)
+        val fee=input("Taxa de adesão (R$)", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val due=input("Primeiro vencimento AAAA-MM-DD", android.text.InputType.TYPE_CLASS_DATETIME)
+        due.setText(LocalDate.now().plusMonths(1).toString())
+        fee.setText("0,00")
+        cardField(panel,"NOME COMPLETO *",name); cardField(panel,"CPF *",cpf); cardField(panel,"RG",rg)
+        cardField(panel,"TELEFONE *",phone); cardField(panel,"NASCIMENTO",birth); cardField(panel,"E-MAIL",email)
+        cardField(panel,"LOGRADOURO *",address); cardField(panel,"NÚMERO *",number); cardField(panel,"COMPLEMENTO",complement)
+        cardField(panel,"BAIRRO *",neighborhood); cardField(panel,"CIDADE *",city); cardField(panel,"UF",state)
+        cardField(panel,"CEP *",postal)
+        addText(panel,"PLANO *",10f,MUTED,true,0,8,0,6)
+        val spinner=Spinner(this); panel.addView(spinner,LinearLayout.LayoutParams(-1,dp(52)))
+        cardField(panel,"TAXA DE ADESÃO",fee); cardField(panel,"PRIMEIRO VENCIMENTO *",due)
+        val status=addText(panel,"Carregando planos...",12f,MUTED,false,0,8,0,8)
+        val submit=primaryButton("ENVIAR VENDA AO ESCRITÓRIO"); panel.addView(submit,buttonParams(54))
+        val print=secondaryButton("Imprimir última proposta"); panel.addView(print,buttonParams(48))
+        var plans:List<org.json.JSONObject> = emptyList()
+        var receipt:org.json.JSONObject? = null
+        executor.execute {
+            try {
+                val loaded=SupabaseApi.getSellerPlans(session ?: throw IllegalStateException("Sessão expirada."))
+                runOnUiThread {
+                    plans=loaded
+                    spinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,plans.map { it.optString("plan_name") + " · R$ " + it.optString("monthly_amount") })
+                    status.text=if(plans.isEmpty()) "A empresa não configurou planos ativos." else "Venda sujeita à confirmação do escritório."
+                    submit.isEnabled=plans.isNotEmpty()
+                }
+            } catch(e:Exception) { runOnUiThread { status.text=e.message ?: "Falha ao carregar planos."; submit.isEnabled=false } }
+        }
+        print.setOnClickListener { val r=receipt; if(r==null) status.text="Envie uma proposta primeiro." else printSellerReceipt(r) }
+        submit.setOnClickListener {
+            val current=session
+            if(current==null) { status.text="Sessão expirada."; return@setOnClickListener }
+            val plan=plans.getOrNull(spinner.selectedItemPosition)
+            if(plan==null) { status.text="Selecione um plano."; return@setOnClickListener }
+            val required=listOf(name,cpf,phone,address,number,neighborhood,city,postal,due)
+            if(required.any { it.text.toString().trim().isBlank() }) { status.text="Preencha os campos obrigatórios."; return@setOnClickListener }
+            if(cpf.text.toString().filter { it.isDigit() }.length!=11) { status.text="CPF deve conter 11 números."; return@setOnClickListener }
+            if(!runCatching { LocalDate.parse(due.text.toString().trim()) }.isSuccess) { status.text="Data de vencimento inválida. Use AAAA-MM-DD."; return@setOnClickListener }
+            val customer=org.json.JSONObject()
+                .put("full_name",name.text.toString().trim()).put("cpf",cpf.text.toString().filter { it.isDigit() })
+                .put("rg",rg.text.toString().trim()).put("birth_date",birth.text.toString().trim())
+                .put("phone",phone.text.toString().trim()).put("email",email.text.toString().trim())
+                .put("address_line",address.text.toString().trim()).put("address_number",number.text.toString().trim())
+                .put("complement",complement.text.toString().trim()).put("neighborhood",neighborhood.text.toString().trim())
+                .put("city",city.text.toString().trim()).put("state",state.text.toString().trim().uppercase())
+                .put("postal_code",postal.text.toString().filter { it.isDigit() }).put("notes","")
+            val amount=fee.text.toString().trim().replace(",",".").toDoubleOrNull() ?: 0.0
+            submit.isEnabled=false; status.text="Enviando proposta..."
+            executor.execute {
+                try {
+                    val id=SupabaseApi.submitSellerSale(current,customer,plan.optString("plan_code"),amount,due.text.toString().trim())
+                    val r=org.json.JSONObject().put("id",id).put("customer",name.text.toString())
+                        .put("cpf",cpf.text.toString()).put("phone",phone.text.toString())
+                        .put("plan",plan.optString("plan_name")).put("amount",plan.optDouble("monthly_amount"))
+                        .put("company",current.companyName).put("seller",current.collectorName).put("date",LocalDate.now().toString())
+                    runOnUiThread { receipt=r; status.text="Proposta enviada. Aguardando confirmação do escritório."; submit.isEnabled=true; printSellerReceipt(r) }
+                } catch(e:Exception) { runOnUiThread { status.text=e.message ?: "Falha ao enviar proposta."; submit.isEnabled=true } }
+            }
+        }
+    }
+
+    private fun printSellerReceipt(data:org.json.JSONObject) {
+        val esc:(String)->String={ Html.escapeHtml(it) }
+        fun page(label:String):String {
+            return "<section style='page-break-after:always;font-family:Arial;padding:24px;color:#122b3d'>" +
+                "<h2 style='text-align:center;color:#0d334b'>APIPAX</h2><h3 style='text-align:center'>PROPOSTA DE ADESÃO</h3>" +
+                "<p style='border:1px solid #b45309;padding:8px;text-align:center;color:#92400e'><b>PENDENTE DE CONFIRMAÇÃO PELO ESCRITÓRIO</b></p>" +
+                "<p><b>Via:</b> " + label + "</p><p><b>Empresa:</b> " + esc(data.optString("company")) + "</p>" +
+                "<p><b>Vendedor:</b> " + esc(data.optString("seller")) + "</p><p><b>Cliente:</b> " + esc(data.optString("customer")) + "</p>" +
+                "<p><b>CPF:</b> " + esc(data.optString("cpf")) + " &nbsp; <b>Telefone:</b> " + esc(data.optString("phone")) + "</p>" +
+                "<p><b>Plano:</b> " + esc(data.optString("plan")) + " &nbsp; <b>Mensalidade:</b> R$ " + data.optDouble("amount") + "</p>" +
+                "<p><b>Data:</b> " + esc(data.optString("date")) + "</p><p><b>Protocolo:</b> " + esc(data.optString("id")) + "</p>" +
+                "<div style='margin-top:70px;border-top:1px solid #122b3d;padding-top:8px;text-align:center'>Assinatura do cliente</div>" +
+                "<p style='font-size:11px;text-align:center'>Comprovante de solicitação. Não substitui contrato confirmado nem recibo de pagamento.</p></section>"
+        }
+        val web=WebView(this)
+        web.webViewClient=object:WebViewClient(){
+            override fun onPageFinished(view:WebView,url:String){
+                val manager=getSystemService(PRINT_SERVICE) as PrintManager
+                manager.print("APIPAX-Proposta",view.createPrintDocumentAdapter("APIPAX-Proposta"),android.print.PrintAttributes.Builder().build())
+                frame.removeView(view)
+            }
+        }
+        frame.addView(web,FrameLayout.LayoutParams(1,1))
+        web.loadDataWithBaseURL(null,"<html><body>"+page("CLIENTE")+page("ESCRITÓRIO")+"</body></html>","text/HTML","UTF-8",null)
+    }
+
     private fun showHome() {
+        if (session?.role == "seller") { showSellerHome(); return }
         currentScreen = Screen.HOME
         setupFrame()
         val shell = LinearLayout(this).apply {
@@ -531,7 +650,7 @@ class MainActivity : ComponentActivity() {
     private fun sessionJson(s: CollectorSession) = JSONObject()
         .put("access", s.accessToken).put("refresh", s.refreshToken).put("expires", s.expiresAt)
         .put("user", s.userId).put("org", s.organizationId).put("collector_name", s.collectorName)
-        .put("company_name", s.companyName).toString()
+        .put("company_name", s.companyName).put("role", s.role).toString()
 
     override fun onDestroy() {
         executor.shutdown()
