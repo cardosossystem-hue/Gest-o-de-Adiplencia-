@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        session = SecureStore.get(this, LocationTrackingService.SESSION_KEY)?.let(::parseSession)
+        session = null
         showScreen()
     }
 
@@ -50,8 +50,8 @@ class MainActivity : ComponentActivity() {
 
     private fun showLogin() {
         text("Acesso do cobrador", 21f, true)
-        text("Entre com o mesmo e-mail e senha cadastrados pela empresa no APIPAX. Somente contas ativas com cargo Cobrador serão aceitas.", 14f, false)
-        val email = EditText(this).apply { hint = "E-mail corporativo"; inputType = 33 }
+        text("Entre com seu nome de usuário e senha cadastrados pela empresa. Somente cobradores ativos podem acessar.", 14f, false)
+        val email = EditText(this).apply { hint = "Nome de usuário"; inputType = 33; setSingleLine(true) }
         val password = EditText(this).apply { hint = "Senha"; inputType = 129 }
         root.addView(email, match())
         root.addView(password, match())
@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
         root.gravity = Gravity.CENTER_HORIZONTAL
         root.setPadding(30, 56, 30, 36)
         val logo = TextView(this).apply {
-            text = "API PAX"
+            text = "APIPAX"
             textSize = 38f
             gravity = Gravity.CENTER
             setTextColor(android.graphics.Color.rgb(13, 51, 75))
@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
         text("Olá, " + (session?.collectorName ?: "Cobrador"), 18f, true)
         text(session?.companyName ?: "Empresa cadastrada", 16f, false)
         text("Para registrar rotas e visitas durante o expediente, o APIPAX precisa da localização deste aparelho corporativo enquanto a jornada estiver em andamento.", 15f, false)
-        text("A localização será compartilhada com a empresa vinculada à sua conta. O serviço ficará indicado por uma notificação permanente do Android enquanto estiver ativo. Você poderá encerrar a jornada no aplicativo.", 14f, false)
+        text("A localização será compartilhada com a empresa vinculada à sua conta. Enquanto o serviço estiver ativo, o Android exibirá uma notificação permanente informando que o serviço APIPAX está ativo.", 14f, false)
         text("Esta confirmação será solicitada uma única vez por instalação. Se o aplicativo for desinstalado e instalado novamente, a confirmação será apresentada outra vez.", 14f, false)
         val status = text("Leia as informações e escolha se deseja ativar a localização.", 13f, false)
         val accept = button("Aceitar e ativar localização")
@@ -205,32 +205,7 @@ class MainActivity : ComponentActivity() {
         text("APIPAX · Gestão empresarial", 12f, false)
         text("Desenvolvido por CardososSystem", 11f, false)
         val status = text("A localização da jornada está ativa quando a notificação APIPAX aparece no Android.", 14f, false)
-        val stop = button("Encerrar rastreamento")
-        root.addView(stop, match())
-        val start = button("Retomar rastreamento")
-        root.addView(start, match())
-        val logout = button("Sair da conta")
-        root.addView(logout, match())
-        start.setOnClickListener {
-            if (!hasLocationPermissions()) { requestPermissionsNow(); status.text = "Autorize novamente a localização e as notificações." }
-            else {
-                getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
-                LocationTrackingService.start(this)
-                status.text = "Solicitação enviada para retomar a jornada."
-            }
-        }
-        stop.setOnClickListener {
-            stopService(Intent(this, LocationTrackingService::class.java))
-            getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", false).apply()
-            status.text = "Jornada encerrada neste aparelho."
-        }
-        logout.setOnClickListener {
-            stopService(Intent(this, LocationTrackingService::class.java))
-            getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", false).apply()
-            SecureStore.remove(this, LocationTrackingService.SESSION_KEY)
-            session = null
-            showScreen()
-        }
+        status.text = "Sua sessão está conectada. A sincronização da jornada ocorre automaticamente enquanto o serviço autorizado estiver ativo."
     }
 
     private fun hasLocationPermissions(): Boolean {
