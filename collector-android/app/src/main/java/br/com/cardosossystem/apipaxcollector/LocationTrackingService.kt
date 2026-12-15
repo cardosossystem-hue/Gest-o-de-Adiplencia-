@@ -43,6 +43,7 @@ class LocationTrackingService : Service() {
         }
         if (callback == null) beginLocationUpdates()
         if (intent?.action == ACTION_CAPTURE_PAYMENT) capturePaymentLocation()
+        if (intent?.action == ACTION_SYNC_QUEUE) executor.execute { flushQueue() }
         return START_STICKY
     }
 
@@ -211,12 +212,18 @@ class LocationTrackingService : Service() {
         const val QUEUE_KEY = "location_queue"
         const val ACTION_STOP = "br.com.cardosossystem.apipaxcollector.STOP_TRACKING"
         const val ACTION_CAPTURE_PAYMENT = "br.com.cardosossystem.apipaxcollector.CAPTURE_PAYMENT_LOCATION"
+        const val ACTION_SYNC_QUEUE = "br.com.cardosossystem.apipaxcollector.SYNC_QUEUE"
         private const val CHANNEL_ID = "apipax_location_tracking"
         private const val NOTIFICATION_ID = 8301
         private const val TAG = "APIPAX-GPS"
 
         fun start(context: Context) {
             val intent = Intent(context, LocationTrackingService::class.java)
+            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun syncPending(context: Context) {
+            val intent = Intent(context, LocationTrackingService::class.java).setAction(ACTION_SYNC_QUEUE)
             androidx.core.content.ContextCompat.startForegroundService(context, intent)
         }
 
