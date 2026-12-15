@@ -256,7 +256,7 @@ class MainActivity : ComponentActivity() {
         }
 
         addText(welcomeCard, "APIPAX  ·  Aplicativo do cobrador", 11f, MUTED, false, 0, 22, 0, 5).gravity = Gravity.CENTER
-        addText(welcomeCard, "Versão ${BuildConfig.VERSION_NAME}", 10f, MUTED, false, 0, 0, 0, 8).gravity = Gravity.CENTER
+        addText(welcomeCard, "Versão 1.0.7", 10f, MUTED, false, 0, 0, 0, 8).gravity = Gravity.CENTER
         addText(welcomeCard, "Desenvolvido por CardososSystem", 10f, TEAL, true, 0, 0, 0, 0).gravity = Gravity.CENTER
     }
 
