@@ -19,7 +19,8 @@ data class CollectorSession(
     val userId: String,
     val organizationId: String,
     val collectorName: String = "Cobrador",
-    val companyName: String = "Empresa APIPAX"
+    val companyName: String = "Empresa APIPAX",
+    val role: String = "collector"
 )
 
 object SupabaseApi {
@@ -45,8 +46,10 @@ object SupabaseApi {
         val access = auth.getString("access_token")
         val refresh = auth.getString("refresh_token")
         val expires = System.currentTimeMillis() / 1000 + auth.optLong("expires_in", 3600)
+        val role = auth.optString("role", "collector")
+        if (role !in listOf("collector", "seller")) throw IllegalStateException("Este perfil não possui acesso ao aplicativo móvel.")
         val membershipRequest = Request.Builder()
-            .url("$BASE_URL/rest/v1/organization_members?select=organization_id,role,active&user_id=eq.$userId&active=eq.true&role=eq.collector&limit=1")
+            .url("$BASE_URL/rest/v1/organization_members?select=organization_id,role,active&user_id=eq.$userId&active=eq.true&role=eq.$role&limit=1")
             .header("apikey", PUBLISHABLE_KEY)
             .header("Authorization", "Bearer $access")
             .get().build()
@@ -70,7 +73,32 @@ object SupabaseApi {
                 .get().build()
             executeArray(companyRequest).let { rows -> if (rows.length() > 0) { val company = rows.getJSONObject(0); company.optString("trade_name").ifBlank { company.optString("legal_name", "Empresa APIPAX") } } else "Empresa APIPAX" }
         } catch (_: Exception) { "Empresa APIPAX" }
-        return CollectorSession(access, refresh, expires, userId, organizationId, collectorName, companyName)
+        return CollectorSession(access, refresh, expires, userId, organizationId, collectorName, companyName, role)
+    }
+
+    fun getSellerPlans(session: CollectorSession): List<JSONObject> {
+        val request = Request.Builder()
+            .url("$BASE_URL/rest/v1/organization_plans?select=plan_code,plan_name,monthly_amount&organization_id=eq.${session.organizationId}&active=eq.true&order=plan_name")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .get().build()
+        val rows = executeArray(request)
+        return (0 until rows.length()).map { rows.getJSONObject(it) }
+    }
+
+    fun submitSellerSale(session: CollectorSession, customerData: JSONObject, planCode: String, adhesionFee: Double, firstDueDate: String): String {
+        val payload = JSONObject().put("organization_id", session.organizationId)
+            .put("seller_user_id", session.userId).put("seller_name", session.collectorName)
+            .put("customer_data", customerData).put("plan_code", planCode)
+            .put("adhesion_fee", adhesionFee).put("first_due_date", firstDueDate)
+        val request = Request.Builder().url("$BASE_URL/rest/v1/sales_submissions")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .header("Prefer", "return=representation")
+            .post(payload.toString().toRequestBody(jsonType)).build()
+        val rows = executeArray(request)
+        if (rows.length() == 0) throw IllegalStateException("A proposta não foi registrada.")
+        return rows.getJSONObject(0).getString("id")
     }
 
     fun registerDevice(session: CollectorSession, deviceId: String) {
