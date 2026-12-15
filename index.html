@@ -493,11 +493,11 @@ async function renderMasterPanel(){
   <div class="panel"><input id="platformSearch" placeholder="Pesquisar empresa, CNPJ ou e-mail..." style="width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:8px"><div id="platformCompanyRows" style="margin-top:12px"></div></div>
   <div class="panel"><b>Regras de cobrança do sistema</b><p class="hint">Aviso 3 dias antes; aviso no vencimento; alertas diários de 1 a 6 dias em atraso; bloqueio automático no 7º dia. Somente Admin Master pode desbloquear manualmente.</p></div>`;
   const draw=()=>{const q=$('#platformSearch').value.toLowerCase().trim();const rows=platformCompanies.filter(x=>(x.trade_name+' '+(x.cnpj||'')+' '+(x.email||'')).toLowerCase().includes(q));$('#platformCompanyRows').innerHTML=rows.length?rows.map(x=>{const sub=x.subscription||{};return `<div style="padding:14px 4px;border-bottom:1px solid #e2e8f0"><div class="row between" style="align-items:flex-start;gap:12px;flex-wrap:wrap"><div style="min-width:220px;flex:1"><b>${escapeHtml(x.trade_name)}</b><div class="hint">${escapeHtml(x.email||sub.billing_email||'Sem e-mail')} · ${x.active_users} usuário(s)</div><div class="hint">Plano: ${escapeHtml(sub.plan_name||'Não configurado')} · Mensalidade: ${money(sub.monthly_amount||0)} · Vencimento: ${escapeHtml(sub.due_date||'Não definido')}</div>${x.days_overdue?'<div style="color:#b91c1c;font-weight:700">'+x.days_overdue+' dia(s) em atraso</div>':''}</div><span style="font-weight:700;color:${statusColor(x.status)}">${statusText(x.status)}</span></div><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="soft" data-master-edit="${x.id}">Editar</button><button class="soft" data-master-payment="${x.id}">Registrar pagamento</button>${x.status==='active'?'<button class="soft" data-master-pause="'+x.id+'">Pausar</button>':''}${x.status!=='blocked'?'<button class="soft" data-master-block="'+x.id+'">Bloquear</button>':''}${x.status==='blocked'||x.status==='paused'?'<button class="primary" data-master-unblock="'+x.id+'">Desbloquear</button>':''}</div></div>`}).join(''):'<p class="hint">Nenhuma empresa encontrada.</p>';
-   $('[data-master-edit]').forEach(b=>b.onclick=()=>masterCompanyForm(b.dataset.masterEdit));
-   $('[data-master-payment]').forEach(b=>b.onclick=()=>masterPaymentForm(b.dataset.masterPayment));
-   $('[data-master-pause]').forEach(b=>b.onclick=()=>masterStatusForm(b.dataset.masterPause,'paused'));
-   $('[data-master-block]').forEach(b=>b.onclick=()=>masterStatusForm(b.dataset.masterBlock,'blocked'));
-   $('[data-master-unblock]').forEach(b=>b.onclick=()=>masterStatusForm(b.dataset.masterUnblock,'active'));
+   $$('[data-master-edit]').forEach(b=>b.onclick=()=>masterCompanyForm(b.dataset.masterEdit));
+   $$('[data-master-payment]').forEach(b=>b.onclick=()=>masterPaymentForm(b.dataset.masterPayment));
+   $$('[data-master-pause]').forEach(b=>b.onclick=()=>masterStatusForm(b.dataset.masterPause,'paused'));
+   $$('[data-master-block]').forEach(b=>b.onclick=()=>masterStatusForm(b.dataset.masterBlock,'blocked'));
+   $$('[data-master-unblock]').forEach(b=>b.onclick=()=>masterStatusForm(b.dataset.masterUnblock,'active'));
   };draw();$('#platformSearch').oninput=draw;$('#newPlatformCompany').onclick=()=>masterCompanyForm();
  }catch(e){$('#content').innerHTML='<div class="panel"><b>Não foi possível abrir a Administração Master.</b><p class="hint"></p><button class="soft" id="masterRetry">Tentar novamente</button></div>';$('#content .hint').textContent=e.message;$('#masterRetry').onclick=renderMasterPanel}
 }
@@ -535,7 +535,7 @@ async function openAlerts(){
   else{const data=await platformAction({action:'tenant_notifications'});notices=data.notifications||[]}
   billingAlerts=notices;$('#alertsCount').textContent=String(notices.filter(n=>!n.read_at).length);
   modal('Central de alertas',notices.length?notices.map(n=>`<div style="padding:12px 0;border-bottom:1px solid #e2e8f0"><div class="row between"><b>${escapeHtml(n.title)}</b><span class="hint">${new Date(n.created_at).toLocaleDateString('pt-BR')}</span></div>${isPlatformMaster?'<div class="hint">'+escapeHtml(n.organizations?.trade_name||'Empresa')+'</div>':''}<p class="hint">${escapeHtml(n.message)}</p>${n.read_at?'':'<button class="soft" data-alert-read="'+n.id+'">Marcar como lido</button>'}</div>`).join(''):'<p class="hint">Não há alertas no momento.</p>');
-  $('[data-alert-read]').forEach(b=>b.onclick=async()=>{try{await platformAction({action:'mark_read',notification_id:b.dataset.alertRead});await openAlerts();if(isPlatformMaster)await renderMasterPanel()}catch(e){alert(e.message)}});
+  $$('[data-alert-read]').forEach(b=>b.onclick=async()=>{try{await platformAction({action:'mark_read',notification_id:b.dataset.alertRead});await openAlerts();if(isPlatformMaster)await renderMasterPanel()}catch(e){alert(e.message)}});
  }catch(e){alert(e.message||'Não foi possível carregar os alertas.')}
 }
 $('#alertsButton').onclick=openAlerts;
