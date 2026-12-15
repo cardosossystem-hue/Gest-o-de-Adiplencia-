@@ -3,17 +3,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- APIPAX wordmark centered inside the adaptive-icon safe area -->
+    <!-- APIPAX wordmark: AP I in white, PAX in mint -->
     <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
-        android:pathData="M22,66 L27,42 L31,42 L36,66 L31,66 L30,60 L27,60 L26,66 Z M27.8,55.5 L29.2,55.5 L28.5,49 Z"/>
+        android:pathData="M22,66 L26,42 L30,42 L34,66 L30,66 L29,60 L27,60 L26,66 Z M27,55 L29,55 L28,49 Z"/>
     <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
-        android:pathData="M38,42 L46,42 C51,42 53,45 53,51 C53,57 50,60 45,60 L43,60 L43,66 L38,66 Z M43,47 L43,55 L45,55 C47,55 48,54 48,51 C48,48 47,47 45,47 Z"/>
+        android:pathData="M34,42 L40,42 C45,42 46,45 46,51 C46,57 44,60 40,60 L38,60 L38,66 L34,66 Z M38,47 L38,55 L40,55 C41,55 42,54 42,51 C42,48 41,47 40,47 Z"/>
     <path android:fillColor="#FFFFFF"
-        android:pathData="M56,42 L61,42 L61,66 L56,66 Z"/>
+        android:pathData="M47,42 L51,42 L51,66 L47,66 Z"/>
     <path android:fillColor="#67E0C1" android:fillType="evenOdd"
-        android:pathData="M64,42 L72,42 C77,42 79,45 79,51 C79,57 76,60 71,60 L69,60 L69,66 L64,66 Z M69,47 L69,55 L71,55 C73,55 74,54 74,51 C74,48 73,47 71,47 Z"/>
+        android:pathData="M52,42 L58,42 C63,42 64,45 64,51 C64,57 62,60 58,60 L56,60 L56,66 L52,66 Z M56,47 L56,55 L58,55 C59,55 60,54 60,51 C60,48 59,47 58,47 Z"/>
     <path android:fillColor="#67E0C1" android:fillType="evenOdd"
-        android:pathData="M80,66 L85,42 L89,42 L94,66 L89,66 L88,60 L85,60 L84,66 Z M85.8,55.5 L87.2,55.5 L86.5,49 Z"/>
+        android:pathData="M64,66 L68,42 L72,42 L76,66 L72,66 L71,60 L69,60 L68,66 Z M69,55 L71,55 L70,49 Z"/>
     <path android:fillColor="#67E0C1"
-        android:pathData="M96,42 L102,42 L96,54 L102,66 L96,66 L93,59 L90,66 L84,66 L90,54 L84,42 L90,42 L93,49 Z"/>
+        android:pathData="M77,42 L83,42 L86,51 L89,42 L95,42 L89,54 L95,66 L89,66 L86,57 L83,66 L77,66 L83,54 Z"/>
 </vector>
