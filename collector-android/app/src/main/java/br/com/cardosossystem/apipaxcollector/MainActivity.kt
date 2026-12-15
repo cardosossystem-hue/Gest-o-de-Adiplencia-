@@ -365,7 +365,7 @@ class MainActivity : ComponentActivity() {
         val rg=input("RG", android.text.InputType.TYPE_CLASS_TEXT)
         val phone=input("Telefone / WhatsApp", android.text.InputType.TYPE_CLASS_PHONE)
         val birth=input("Nascimento AAAA-MM-DD", android.text.InputType.TYPE_CLASS_DATETIME)
-        val email=input("E-mail (opcional)", android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val email=input("E-mail (opcional)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val address=input("Logradouro", android.text.InputType.TYPE_CLASS_TEXT)
         val number=input("Número", android.text.InputType.TYPE_CLASS_TEXT)
         val complement=input("Complemento", android.text.InputType.TYPE_CLASS_TEXT)
