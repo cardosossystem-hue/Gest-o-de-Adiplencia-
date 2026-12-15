@@ -254,7 +254,9 @@ Deno.serve(async (req: Request) => {
     const pixKey = String(body?.pix_key ?? "").trim();
     const pixCopy = String(body?.pix_copy_paste ?? "").trim();
     const boletoUrl = String(body?.boleto_url ?? "").trim();
-    if (!orgId || !description || !Number.isFinite(amount) || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(due) || !["pix","boleto","both"].includes(method)) {
+    let boletoUrlIsSafe = true;
+    if (boletoUrl) { try { boletoUrlIsSafe = new URL(boletoUrl).protocol === "https:"; } catch { boletoUrlIsSafe = false; } }
+    if (!orgId || !description || !Number.isFinite(amount) || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(due) || !["pix","boleto","both"].includes(method) || !boletoUrlIsSafe) {
       return reply({ error: "Informe descrição, valor, vencimento e forma de pagamento válidos." }, 400);
     }
     if ((method === "pix" && !pixKey && !pixCopy) || (method === "boleto" && !boletoUrl) || (method === "both" && !pixKey && !pixCopy && !boletoUrl)) {
@@ -296,7 +298,20 @@ Deno.serve(async (req: Request) => {
       payment_reference: reference || null, updated_at: new Date().toISOString(),
     }).eq("organization_id", orgId);
     if (error) return reply({ error: error.message }, 400);
-    if (currentSub?.due_date) await admin.from("platform_billing_charges").update({ status: "paid", paid_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("organization_id", orgId).eq("due_date", currentSub.due_date).eq("status", "pending");
+    if (currentSub?.due_date) {
+      const { data: paidCharges } = await admin.from("platform_billing_charges").update({
+        status: "paid", paid_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      }).eq("organization_id", orgId).eq("due_date", currentSub.due_date).eq("status", "pending").select("id");
+      for (const charge of paidCharges ?? []) {
+        const { data: notices } = await admin.from("platform_notifications").select("id,metadata")
+          .eq("event_type", "billing_charge_" + charge.id);
+        for (const notice of notices ?? []) {
+          await admin.from("platform_notifications").update({
+            metadata: { ...(notice.metadata ?? {}), status: "paid" }, read_at: new Date().toISOString(),
+          }).eq("id", notice.id);
+        }
+      }
+    }
     await writeAudit("subscription_payment_recorded", orgId, null, { next_due_date: nextDue, payment_reference: reference });
     return reply({ success: true });
   }
