@@ -50,26 +50,20 @@ class LocationTrackingService : Service() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Rastreamento corporativo", NotificationManager.IMPORTANCE_LOW)
-                    .apply { description = "Informa quando a localização do aparelho corporativo está sendo compartilhada." }
+                NotificationChannel(CHANNEL_ID, "Serviço APIPAX", NotificationManager.IMPORTANCE_LOW)
+                    .apply { description = "Indica quando o serviço APIPAX está ativo." }
             )
         }
         val openApp = PendingIntent.getActivity(
             this, 10, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val stop = PendingIntent.getService(
-            this, 11, Intent(this, LocationTrackingService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("APIPAX — jornada em andamento")
-            .setContentText("Localização corporativa compartilhada durante a jornada.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("O serviço de localização do aparelho corporativo está em execução durante a jornada autorizada."))
+            .setContentTitle("APIPAX — serviço ativo")
+            .setContentText("Serviço APIPAX em execução.")
             .setOngoing(true)
             .setContentIntent(openApp)
-            .addAction(android.R.drawable.ic_media_pause, "Encerrar", stop)
             .build()
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
