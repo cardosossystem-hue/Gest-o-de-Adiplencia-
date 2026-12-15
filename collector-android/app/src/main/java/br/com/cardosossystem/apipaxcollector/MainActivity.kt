@@ -40,11 +40,14 @@ class MainActivity : ComponentActivity() {
 
     private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (hasLocationPermissions()) {
-            if (!trackingConsentAccepted()) saveTrackingConsent()
             getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
             try { LocationTrackingService.start(this) } catch (_: Exception) {}
-            showHome()
-        } else showConsent()
+        } else {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", false).apply()
+        }
+        // A decisão sobre os termos já foi gravada antes da solicitação das permissões
+        // do Android; negar uma permissão não faz os termos reaparecerem no próximo login.
+        showHome()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -322,13 +325,15 @@ class MainActivity : ComponentActivity() {
         val accept = primaryButton("Aceitar e continuar")
         card.addView(accept, buttonParams(54))
         accept.setOnClickListener {
+            // Registra o aceite uma única vez por instalação, independentemente
+            // da decisão posterior sobre as permissões de localização do Android.
+            saveTrackingConsent()
             if (hasLocationPermissions()) {
-                saveTrackingConsent()
                 getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
                 try { LocationTrackingService.start(this) } catch (_: Exception) {}
                 showHome()
             } else {
-                status.text = "Autorize a localização e as notificações para continuar."
+                status.text = "Aceite registrado. Agora o Android solicitará as permissões necessárias para a localização."
                 requestPermissionsNow()
             }
         }
