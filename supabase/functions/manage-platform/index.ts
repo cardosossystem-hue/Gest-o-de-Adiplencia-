@@ -127,7 +127,8 @@ Deno.serve(async (req: Request) => {
       const s = effectiveStatus(sub, today);
       return { ...org, subscription: sub, status: s, active_users: count ?? 0,
         days_overdue: sub?.due_date ? Math.max(0, -dayDiff(sub.due_date, today)) : 0,
-        days_to_due: sub?.due_date ? Math.max(0, dayDiff(sub.due_date, today)) : 99999 };
+        days_to_due: sub?.due_date ? Math.max(0, dayDiff(sub.due_date, today)) : 99999,
+        has_due_date: !!sub?.due_date };
     }));
     const { data: notices } = await admin.from("platform_notifications").select("*")
       .is("read_at", null).order("created_at", { ascending: false }).limit(100);
