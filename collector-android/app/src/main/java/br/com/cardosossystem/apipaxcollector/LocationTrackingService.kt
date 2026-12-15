@@ -213,7 +213,7 @@ class LocationTrackingService : Service() {
         const val ACTION_STOP = "br.com.cardosossystem.apipaxcollector.STOP_TRACKING"
         const val ACTION_CAPTURE_PAYMENT = "br.com.cardosossystem.apipaxcollector.CAPTURE_PAYMENT_LOCATION"
         const val ACTION_SYNC_QUEUE = "br.com.cardosossystem.apipaxcollector.SYNC_QUEUE"
-        private const val CHANNEL_ID = "apipax_location_tracking"
+        private const val CHANNEL_ID = "apipax_service_active_v2"
         private const val NOTIFICATION_ID = 8301
         private const val TAG = "APIPAX-GPS"
 
