@@ -18,7 +18,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { 
 let authenticatedUser = null;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const seed={company:'Empresa demonstrativa',next:1,clients:[],employees:[]};
-let db=structuredClone(seed),tenantId=null,tenantRole=null,tenantPermissions=[],isDemoTenant=false;
+let db=structuredClone(seed),tenantId=null,tenantRole=null,tenantPermissions=[],isDemoTenant=false,currentUserDisplayName='';
 let page='dashboard',filter='Todos',deps=[],editId=null;
 let inventoryProducts=[],inventorySuppliers=[],inventoryMovements=[];
 const save=()=>localStorage.setItem('apipax_v2_'+(tenantId||'prelogin'),JSON.stringify({...db,clients:[]})),toast=t=>alert(t),date=s=>new Date(s+'T12:00:00'),days=(a,b)=>Math.floor((date(b)-date(a))/86400000);
@@ -26,7 +26,7 @@ function addMonthsISO(iso,n){const d=date(iso),day=d.getDate();d.setDate(1);d.se
 const planCode=p=>String(p||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim(),getPlan=p=>db.plans?.find(x=>x.plan_code===planCode(p)),planName=p=>getPlan(p)?.plan_name||({bronze:'Bronze',prata:'Prata',ouro:'Ouro'}[planCode(p)]||p),planAmount=p=>Number(getPlan(p)?.monthly_amount||0),planLimit=p=>Number(getPlan(p)?.max_dependents||0),statusName=s=>({'ativo_em_dia':'Ativo (Em dia)','em_carencia':'Em carência','suspenso':'Suspenso','em_negociacao':'Em negociação','cancelado':'Cancelado'}[s]||'Em carência');
 async function loadTenantData(){
  const {data:profile,error:profileError}=await supabase.from('user_profiles').select('full_name').eq('user_id',authenticatedUser.id).maybeSingle();if(profileError)throw profileError;
- const metadata=authenticatedUser.user_metadata||{};const displayName=profile?.full_name||metadata.full_name||metadata.name||(authenticatedUser.email||'Usuário').split('@')[0];$('#userBadge').textContent=displayName;
+ const metadata=authenticatedUser.user_metadata||{};const displayName=profile?.full_name||metadata.full_name||metadata.name||(authenticatedUser.email||'Usuário').split('@')[0];currentUserDisplayName=displayName;$('#userBadge').textContent=displayName;
  const {data:membership,error:memberError}=await supabase.from('organization_members').select('organization_id,role,permissions').eq('user_id',authenticatedUser.id).eq('active',true).single();
  if(memberError)throw memberError;tenantId=membership.organization_id;tenantRole=membership.role;tenantPermissions=Array.isArray(membership.permissions)?membership.permissions:[];try{const tenantCache=localStorage.getItem('apipax_v2_'+tenantId);db=tenantCache?JSON.parse(tenantCache):structuredClone(seed)}catch(e){db=structuredClone(seed)}db.clients=[];
  const {data:org,error:orgError}=await supabase.from('organizations').select('legal_name,trade_name,cnpj,email,phone,address,pix_key').eq('id',tenantId).single();if(orgError)throw orgError;
@@ -174,7 +174,7 @@ function funeralOrderForm(id){
  '<label class="field">Número da D.O.<input name="do_number" maxlength="40" value="'+esc(item.do_number||'')+'" placeholder="Número da Declaração de Óbito"></label>'+
  '<label class="field">Imagem da D.O. (JPG, PNG ou WEBP)<input name="do_image" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
  (item.do_image_path?'<div class="field"><span class="hint">Já existe uma imagem anexada.</span><button type="button" class="soft" id="viewDoImage">Visualizar imagem da D.O.</button></div>':'')+
- '<label class="field">Responsável pelo atendimento no balcão<input name="responsible_name" required value="'+esc(item.responsible_name)+'"></label>'+
+ '<label class="field">Responsável pelo atendimento no balcão<input name="responsible_name" required readonly value="'+esc(item.responsible_name||currentUserDisplayName)+'"><small class="hint">Identificado automaticamente pela conta autenticada.</small></label>'+
  '<label class="field">Telefone do responsável<input name="responsible_phone" required value="'+esc(item.responsible_phone)+'"></label>'+
  '<label class="field">Tipo de atendimento<select name="service_type">'+[['funeral','Funeral completo'],['wake','Velório'],['burial','Sepultamento'],['transport','Remoção / transporte'],['other','Outro']].map(([v,l])=>'<option value="'+v+'" '+(item.service_type===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
  '<label class="field">Situação<select name="status">'+[['open','Aberta'],['in_progress','Em andamento'],['completed','Concluída'],['canceled','Cancelada']].map(([v,l])=>'<option value="'+v+'" '+(item.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
