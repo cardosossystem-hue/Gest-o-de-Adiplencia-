@@ -204,49 +204,78 @@ class MainActivity : ComponentActivity() {
     private fun showWelcome() {
         currentScreen = Screen.WELCOME
         setupFrame()
-        val page = centeredPage()
-        val welcomeCard = card().apply {
-            setPadding(dp(28), dp(30), dp(28), dp(26))
-            elevation = dp(5).toFloat()
-        }
-        page.addView(welcomeCard, pageParams())
 
-        // Tela intermediária de usuário autenticado conforme a referência aprovada:
-        // fundo claro, marca em destaque, identificação, botão Continuar e status/versão.
-        addWordmark(welcomeCard, 42f)
-
-        val ready = TextView(this).apply {
-            text = "●  APP PRONTO"
-            textSize = 10f
-            letterSpacing = 0.10f
+        // Tela de boas-vindas baseada na referência enviada: fundo branco,
+        // marca central, identificação do cobrador/empresa e botão azul.
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setTextColor(TEAL)
+            setPadding(dp(28), dp(24), dp(28), dp(24))
+        }
+        frame.addView(page, FrameLayout.LayoutParams(-1, -1))
+
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        page.addView(brand, LinearLayout.LayoutParams(-1, -2))
+
+        val symbol = TextView(this).apply {
+            text = "X"
+            textSize = 112f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            setTextColor(Color.rgb(20, 91, 190))
+            letterSpacing = -0.10f
+            includeFontPadding = false
+        }
+        brand.addView(symbol, LinearLayout.LayoutParams(-1, dp(116)))
+
+        val word = SpannableString("APIPAX")
+        word.setSpan(ForegroundColorSpan(NAVY), 0, 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        word.setSpan(ForegroundColorSpan(Color.rgb(20, 91, 190)), 3, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val wordmark = TextView(this).apply {
+            text = word
+            textSize = 29f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            letterSpacing = 0.015f
+            setPadding(0, 0, 0, dp(26))
+        }
+        brand.addView(wordmark)
+
+        addText(page, "SEJA BEM-VINDO", 13f, MUTED, false, 0, 4, 0, 8).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.06f
+        }
+        addText(page, session?.collectorName ?: "Cobrador", 15f, Color.rgb(35, 100, 157), true, 0, 0, 0, 6).apply {
+            gravity = Gravity.CENTER
+        }
+        addText(page, session?.companyName ?: "Empresa vinculada", 14f, MUTED, false, 0, 0, 0, 22).apply {
+            gravity = Gravity.CENTER
+        }
+
+        val continueButton = Button(this).apply {
+            text = "Continuar"
+            isAllCaps = false
+            textSize = 17f
+            setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
-                setColor(Color.rgb(229, 247, 241))
-                cornerRadius = dp(30).toFloat()
+                setColor(Color.rgb(20, 112, 207))
+                cornerRadius = dp(9).toFloat()
             }
-            setPadding(dp(16), dp(9), dp(16), dp(9))
+            backgroundTintList = null
+            stateListAnimator = null
+            minHeight = dp(54)
+            minimumHeight = dp(54)
         }
-        welcomeCard.addView(ready, LinearLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.CENTER
-            topMargin = dp(2)
-            bottomMargin = dp(24)
+        page.addView(continueButton, LinearLayout.LayoutParams(-1, dp(56)).apply {
+            leftMargin = dp(8); rightMargin = dp(8); topMargin = dp(2)
         })
-
-        addText(welcomeCard, "SEJA BEM-VINDO", 13f, MUTED, true, 0, 0, 0, 10).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = 0.10f
-        }
-        addText(welcomeCard, session?.collectorName ?: "Cobrador", 23f, INK, true, 0, 0, 0, 8).gravity = Gravity.CENTER
-        addText(welcomeCard, session?.companyName ?: "Empresa vinculada", 15f, MUTED, false, 0, 0, 0, 28).gravity = Gravity.CENTER
-
-        val continueButton = primaryButton("Continuar  →")
-        welcomeCard.addView(continueButton, buttonParams(56))
         continueButton.setOnClickListener {
             if (!trackingConsentAccepted()) showConsent()
             else {
-                // O serviço só inicia ao avançar para a área de trabalho, nunca na tela de login.
+                // O serviço só inicia depois da confirmação do usuário.
                 if (hasLocationPermissions()) {
                     getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
                     try { LocationTrackingService.start(this) } catch (_: Exception) {}
@@ -255,9 +284,28 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        addText(welcomeCard, "APIPAX  ·  Aplicativo do cobrador", 11f, MUTED, false, 0, 22, 0, 5).gravity = Gravity.CENTER
-        addText(welcomeCard, "Versão 1.0.7", 10f, MUTED, false, 0, 0, 0, 8).gravity = Gravity.CENTER
-        addText(welcomeCard, "Desenvolvido por CardososSystem", 10f, TEAL, true, 0, 0, 0, 0).gravity = Gravity.CENTER
+        addText(page, "VERSÃO © ${BuildConfig.VERSION_NAME}", 11f, NAVY, true, 0, 20, 0, 12).apply {
+            gravity = Gravity.CENTER
+        }
+        val ready = TextView(this).apply {
+            text = "APP PRONTO"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            letterSpacing = 0.04f
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(22, 177, 145))
+                cornerRadius = dp(5).toFloat()
+            }
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        page.addView(ready, LinearLayout.LayoutParams(-1, dp(34)).apply {
+            leftMargin = dp(34); rightMargin = dp(34); bottomMargin = dp(22)
+        })
+        addText(page, "APIPAX  ·  CardososSystem", 12f, MUTED, false, 0, 0, 0, 0).apply {
+            gravity = Gravity.CENTER
+        }
     }
 
     private fun showConsent() {
