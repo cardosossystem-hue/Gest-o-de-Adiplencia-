@@ -38,6 +38,8 @@ class MainActivity : ComponentActivity() {
     private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (hasLocationPermissions()) {
             if (!trackingConsentAccepted()) saveTrackingConsent()
+            getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
+            try { LocationTrackingService.start(this) } catch (_: Exception) {}
             showHome()
         } else showConsent()
     }
@@ -339,11 +341,11 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val NAVY = Color.rgb(13, 51, 75)
-        private const val TEAL = Color.rgb(20, 139, 130)
-        private const val INK = Color.rgb(18, 43, 61)
-        private const val MUTED = Color.rgb(113, 129, 141)
-        private const val BG = Color.rgb(241, 246, 247)
-        private const val LINE = Color.rgb(220, 231, 235)
+        private val NAVY = Color.rgb(13, 51, 75)
+        private val TEAL = Color.rgb(20, 139, 130)
+        private val INK = Color.rgb(18, 43, 61)
+        private val MUTED = Color.rgb(113, 129, 141)
+        private val BG = Color.rgb(241, 246, 247)
+        private val LINE = Color.rgb(220, 231, 235)
     }
 }
