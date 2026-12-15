@@ -13,6 +13,20 @@ function json(body: unknown, status = 200) {
   });
 }
 
+async function allocateUsername(admin: any, fullName: string, userId: string): Promise<string> {
+  const base = fullName.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "").slice(0, 28) || "funcionario";
+  for (let attempt = 1; attempt <= 1000; attempt++) {
+    const candidate = attempt === 1 ? base : `${base.slice(0, 24)}.${attempt}`;
+    const { data: taken } = await admin.from("user_profiles").select("user_id").ilike("username", candidate).maybeSingle();
+    if (taken && taken.user_id !== userId) continue;
+    const { error } = await admin.from("user_profiles").update({ username: candidate }).eq("user_id", userId);
+    if (!error) return candidate;
+    if (error.code !== "23505") throw error;
+  }
+  throw new Error("Não foi possível gerar um nome de usuário exclusivo.");
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
@@ -67,11 +81,16 @@ Deno.serve(async (req: Request) => {
         admin.auth.admin.getUserById(member.user_id),
         admin.from("user_profiles").select("full_name, username").eq("user_id", member.user_id).maybeSingle(),
       ]);
+      let username = profile?.username ?? "";
+      if (!username) {
+        try { username = await allocateUsername(admin, profile?.full_name ?? userResult?.user?.user_metadata?.full_name ?? "funcionario", member.user_id); }
+        catch { username = ""; }
+      }
       return {
         id: member.id,
         user_id: member.user_id,
         name: profile?.full_name ?? userResult?.user?.user_metadata?.full_name ?? "",
-        username: profile?.username ?? "",
+        username,
         email: userResult?.user?.email ?? "",
         role: member.role,
         permissions: Array.isArray(member.permissions) ? member.permissions : [],
@@ -92,7 +111,7 @@ Deno.serve(async (req: Request) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Informe um e-mail válido para o login." }, 400);
     if (password.length < 8) return json({ error: "A senha deve ter pelo menos 8 caracteres." }, 400);
 
-    const baseUsername = name.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\\.|\\.$/g, "").slice(0, 28) || "funcionario";
+    const baseUsername = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "").slice(0, 28) || "funcionario";
     let username = baseUsername;
     for (let suffix = 2; suffix < 10000; suffix++) {
       const { data: taken } = await admin.from("user_profiles").select("user_id").ilike("username", username).maybeSingle();
