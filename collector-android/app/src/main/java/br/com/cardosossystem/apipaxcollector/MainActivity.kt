@@ -15,6 +15,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
@@ -42,7 +43,14 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
         }
         val scroll = ScrollView(this).apply { addView(root) }
-        setContentView(scroll)
+        val refresh = SwipeRefreshLayout(this).apply {
+            setOnRefreshListener {
+                if (session != null) LocationTrackingService.syncPending(this@MainActivity)
+                postDelayed({ isRefreshing = false }, 1100)
+            }
+            addView(scroll)
+        }
+        setContentView(refresh)
         text("APIPAX", 30f, true)
         text("Acesso móvel da empresa", 14f, false)
         if (session == null) showLogin() else { if (!trackingConsentAccepted()) showTrackingConsent() else { if (getPreferences(MODE_PRIVATE).getBoolean("tracking_enabled", false) && hasLocationPermissions()) LocationTrackingService.start(this); showWelcome() } }
@@ -204,7 +212,7 @@ class MainActivity : ComponentActivity() {
         text(session?.companyName ?: "Empresa APIPAX", 16f, true)
         text("APIPAX · Gestão empresarial", 12f, false)
         text("Desenvolvido por CardososSystem", 11f, false)
-        val status = text("A localização da jornada está ativa quando a notificação APIPAX aparece no Android.", 14f, false)
+        val status = text("Sua sessão está conectada. A sincronização acontece automaticamente durante a jornada.", 14f, false)
         status.text = "Sua sessão está conectada. A sincronização da jornada ocorre automaticamente enquanto o serviço autorizado estiver ativo."
     }
 
