@@ -492,17 +492,61 @@ class MainActivity : ComponentActivity() {
                     }
                     val result=SupabaseApi.createCollectorContract(current,customer,plan.optString("plan_code"),amount,start.toString(),due.toString(),selectedPaymentMethod,dependentPayload)
                     val contractNumber=result.optLong("contract_number")
+                    val contractPrint=org.json.JSONObject()
+                        .put("contract_number",contractNumber).put("company",current.companyName)
+                        .put("collector",current.collectorName).put("date",start.toString())
+                        .put("customer",customer).put("plan",plan.optString("plan_name"))
+                        .put("plan_code",plan.optString("plan_code")).put("plan_terms",plan.optString("benefits"))
+                        .put("monthly_amount",result.optDouble("monthly_amount")).put("adhesion_fee",amount)
+                        .put("first_due",due.toString()).put("payment_method",selectedPaymentMethod)
+                        .put("dependents",dependentPayload)
                     runOnUiThread {
                         status.text="CONTRATO Nº $contractNumber FORMALIZADO!\n12 mensalidades e ${result.optInt("dependents_created")} dependente(s) registrados. Plano: ${plan.optString("plan_name")}. Valor mensal: "+java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt","BR")).format(result.optDouble("monthly_amount"))+". Situação inicial: Em carência."
                         submit.text="CONTRATO REGISTRADO"
                         submit.isEnabled=false
                         android.widget.Toast.makeText(this,"Contrato nº $contractNumber criado com sucesso.",android.widget.Toast.LENGTH_LONG).show()
+                        printCollectorContract(contractPrint)
                     }
                 } catch(e:Exception) {
                     runOnUiThread { status.text=e.message ?: "Não foi possível formalizar o contrato."; submit.isEnabled=true }
                 }
             }
         }
+    }
+
+    private fun printCollectorContract(data: org.json.JSONObject) {
+        val esc: (String) -> String = { Html.escapeHtml(it) }
+        val customer = data.optJSONObject("customer") ?: org.json.JSONObject()
+        val dependents = data.optJSONArray("dependents") ?: org.json.JSONArray()
+        val money = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt","BR"))
+        val dependentHtml = (0 until dependents.length()).joinToString("") { i ->
+            val d = dependents.getJSONObject(i)
+            "<tr><td>${esc(d.optString("full_name"))}</td><td>${esc(d.optString("relationship"))}</td><td>${esc(d.optString("cpf"))}</td></tr>"
+        }.ifBlank { "<tr><td colspan='3'>Nenhum dependente incluído.</td></tr>" }
+        fun page(copy: String): String {
+            return "<section style='page-break-after:always;font-family:Arial,sans-serif;color:#122b3d;padding:26px'>" +
+                "<header style='border-bottom:4px solid #148b82;padding-bottom:12px'><h1 style='color:#0d334b;margin:0'>APIPAX</h1><small>GESTÃO EMPRESARIAL · ${esc(data.optString("company"))}</small></header>" +
+                "<h2 style='text-align:center;margin:22px 0 4px'>FICHA DE ADESÃO E CONTRATO</h2><p style='text-align:center;color:#148b82;font-weight:bold'>CONTRATO Nº ${data.optLong("contract_number")}</p>" +
+                "<p style='text-align:right;font-size:12px'>Via: ${esc(copy)} · Data: ${esc(data.optString("date"))}</p>" +
+                "<h3>1. TITULAR</h3><p><b>Nome:</b> ${esc(customer.optString("full_name"))}<br><b>CPF:</b> ${esc(customer.optString("cpf"))} &nbsp; <b>RG:</b> ${esc(customer.optString("rg"))}<br><b>Nascimento:</b> ${esc(customer.optString("birth_date"))}<br><b>Telefone:</b> ${esc(customer.optString("phone"))} &nbsp; <b>E-mail:</b> ${esc(customer.optString("email"))}<br><b>Endereço:</b> ${esc(customer.optString("address_line"))}, ${esc(customer.optString("address_number"))} ${esc(customer.optString("complement"))}<br><b>Bairro:</b> ${esc(customer.optString("neighborhood"))} &nbsp; <b>Cidade/UF:</b> ${esc(customer.optString("city"))}/${esc(customer.optString("state"))} &nbsp; <b>CEP:</b> ${esc(customer.optString("postal_code"))}</p>" +
+                "<h3>2. PLANO CONTRATADO</h3><p><b>Plano:</b> ${esc(data.optString("plan"))} (${esc(data.optString("plan_code"))})<br><b>Mensalidade:</b> ${money.format(data.optDouble("monthly_amount"))}<br><b>Adesão:</b> ${money.format(data.optDouble("adhesion_fee"))}<br><b>Primeiro vencimento:</b> ${esc(data.optString("first_due"))}<br><b>Forma de pagamento informada:</b> ${esc(data.optString("payment_method"))}<br><b>Condições/benefícios cadastrados:</b> ${esc(data.optString("plan_terms"))}</p>" +
+                "<h3>3. DEPENDENTES</h3><table style='width:100%;border-collapse:collapse' border='1' cellpadding='6'><tr><th>Nome</th><th>Parentesco</th><th>CPF</th></tr>$dependentHtml</table>" +
+                "<h3>4. CIÊNCIA SOBRE A CARÊNCIA</h3><p>A carência somente será encerrada quando forem cumpridas simultaneamente as condições previstas no sistema: 90 dias contados do pagamento da primeira mensalidade e quitação das três primeiras mensalidades. Até lá, o contrato permanece em carência, conforme as regras do plano e da empresa.</p>" +
+                "<p>Este documento registra os dados da adesão e do plano selecionado. As condições integrais são aquelas formalmente aprovadas e disponibilizadas pela empresa contratante.</p>" +
+                "<p><b>Responsável pelo cadastro:</b> ${esc(data.optString("collector"))}</p>" +
+                "<div style='display:flex;gap:28px;margin-top:68px'><div style='flex:1;border-top:1px solid #122b3d;text-align:center;padding-top:8px'>Assinatura do titular</div><div style='flex:1;border-top:1px solid #122b3d;text-align:center;padding-top:8px'>Assinatura do representante</div></div>" +
+                "<p style='font-size:10px;color:#64748b;margin-top:28px;text-align:center'>APIPAX · Documento de adesão · Guarde esta via.</p></section>"
+        }
+        val web = WebView(this)
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                val manager = getSystemService(PRINT_SERVICE) as PrintManager
+                manager.print("APIPAX-Contrato-${data.optLong("contract_number")}", view.createPrintDocumentAdapter("APIPAX-Contrato"), android.print.PrintAttributes.Builder().build())
+                frame.removeView(view)
+            }
+        }
+        frame.addView(web, FrameLayout.LayoutParams(1,1))
+        web.loadDataWithBaseURL(null, "<html><body>" + page("CLIENTE") + page("EMPRESA") + "</body></html>", "text/HTML", "UTF-8", null)
     }
 
     private fun showSellerHome() {
@@ -738,8 +782,8 @@ class MainActivity : ComponentActivity() {
         moduleTitle.letterSpacing = 0.08f
         val modules = listOf(
             Triple("Cobranças", "Recebimentos e mensalidades", "💳"),
-            Triple("Vendas", "Novas propostas de adesão", "📝"),
-            Triple("Novo contrato", "Cadastrar cliente e formalizar contrato", "📄"),
+            Triple(if (session?.role == "collector") "Vender plano" else "Vendas",
+                if (session?.role == "collector") "Oferecer planos e fechar contratos" else "Novas propostas de adesão", "📝"),
             Triple("Agendamentos", "Visitas e compromissos", "📅"),
             Triple("Recibos diversos", "Comprovantes e recibos", "🧾"),
             Triple("Meu caixa", "Recebimentos registrados", "💰"),
@@ -776,8 +820,8 @@ class MainActivity : ComponentActivity() {
             button.setOnClickListener {
                 when (item.first) {
                     "Cobranças" -> showCollections()
-                    "Vendas" -> if (session?.role == "seller") showSellerHome() else showModule("Vendas")
-                    "Novo contrato" -> if (session?.role == "collector") showNewContract() else showModule("Novo contrato")
+                    "Vendas" -> showSellerHome()
+                    "Vender plano" -> showNewContract()
                     else -> showModule(item.first)
                 }
             }
