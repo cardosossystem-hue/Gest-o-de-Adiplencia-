@@ -43,15 +43,16 @@ class MainActivity : ComponentActivity() {
     private var session: CollectorSession? = null
     private var currentScreen = Screen.LOGIN
 
-    private enum class Screen { LOGIN, WELCOME, CONSENT, HOME, COLLECTIONS }
+    private enum class Screen { LOGIN, WELCOME, CONSENT, HOME, COLLECTIONS, MODULE }
 
     // Mantém sessão e tela apenas durante recriações de configuração (ex.: rotação).
     // Diferente de salvar em disco/Bundle, este objeto não sobrevive ao encerramento do processo.
-    private data class RetainedUiState(val session: CollectorSession, val screen: Screen)
+    private var activeModule: String = "Rota"
+    private data class RetainedUiState(val session: CollectorSession, val screen: Screen, val module: String)
 
     override fun onRetainCustomNonConfigurationInstance(): Any? {
         val activeSession = session ?: return null
-        return RetainedUiState(activeSession, currentScreen)
+        return RetainedUiState(activeSession, currentScreen, activeModule)
     }
 
     private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
                 Screen.CONSENT -> showConsent()
                 Screen.HOME -> if (session?.role == "seller") showSellerHome() else showHome()
                 Screen.COLLECTIONS -> showCollections()
+                Screen.MODULE -> showModule(retained.module)
             }
         } else {
             // Abertura real do aplicativo (inclusive após encerramento do processo):
@@ -528,13 +530,13 @@ class MainActivity : ComponentActivity() {
         val moduleTitle = addText(body, "ÁREAS DE TRABALHO", 11f, MUTED, true, 2, 8, 0, 8)
         moduleTitle.letterSpacing = 0.08f
         val modules = listOf(
-            Triple("Cobranças", "Recebimentos e mensalidades", "R$"),
-            Triple("Vendas", "Novas propostas de adesão", "+"),
-            Triple("Agendamentos", "Visitas e compromissos", "▣"),
-            Triple("Recibos diversos", "Comprovantes e recibos", "▤"),
-            Triple("Meu caixa", "Movimentações e fechamento", "$"),
-            Triple("Rota", "Roteiro de cobrança", "⌖"),
-            Triple("Consulta online", "Pesquisar informações", "⌕")
+            Triple("Cobranças", "Recebimentos e mensalidades", "💳"),
+            Triple("Vendas", "Novas propostas de adesão", "📝"),
+            Triple("Agendamentos", "Visitas e compromissos", "📅"),
+            Triple("Recibos diversos", "Comprovantes e recibos", "🧾"),
+            Triple("Meu caixa", "Recebimentos registrados", "💰"),
+            Triple("Rota", "Bairros, clientes e visitas", "📍"),
+            Triple("Consulta online", "Pesquisar clientes da sua rota", "🔎")
         )
         modules.forEachIndexed { index, item ->
             val button = LinearLayout(this).apply {
@@ -564,8 +566,11 @@ class MainActivity : ComponentActivity() {
             addText(labels, item.first, 16f, if (index == 0) Color.WHITE else INK, true, 0, 0, 0, 2)
             addText(labels, item.second, 11f, if (index == 0) Color.rgb(211, 232, 237) else MUTED, false, 0, 0, 0, 0)
             button.setOnClickListener {
-                if (index == 0) showCollections()
-                else android.widget.Toast.makeText(this, "A área ${item.first} será conectada na próxima etapa.", android.widget.Toast.LENGTH_SHORT).show()
+                when (item.first) {
+                    "Cobranças" -> showCollections()
+                    "Vendas" -> if (session?.role == "seller") showSellerHome() else showModule("Vendas")
+                    else -> showModule(item.first)
+                }
             }
         }
 
@@ -621,6 +626,214 @@ class MainActivity : ComponentActivity() {
             setTextColor(MUTED)
             textSize = 11f
         })
+    }
+
+    private fun showModule(module: String) {
+        activeModule = module
+        currentScreen = Screen.MODULE
+        if (module == "Vendas" && session?.role == "seller") { showSellerHome(); return }
+        setupFrame()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        frame.addView(root, FrameLayout.LayoutParams(-1, -1))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setBackgroundColor(NAVY)
+        }
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(66)))
+        val back = Button(this).apply {
+            text = "‹"; textSize = 28f; isAllCaps = false; setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(BLUE)
+        }
+        header.addView(back, LinearLayout.LayoutParams(dp(46), dp(44)))
+        back.setOnClickListener { showHome() }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        addWordmark(brand, 20f, true)
+        addText(brand, module.uppercase(), 9f, MINT, true, 0, 1, 0, 0)
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(24)) }
+        scroll.addView(body)
+        addText(body, module, 22f, INK, true, 0, 0, 0, 4)
+        addText(body, session?.companyName ?: "Empresa", 12f, MUTED, false, 0, 0, 0, 12)
+        val status = addText(body, "Carregando dados da sua conta...", 12f, MUTED, false, 0, 0, 0, 12)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(list, LinearLayout.LayoutParams(-1, -2))
+        val search = if (module == "Consulta online" || module == "Rota") input("Pesquisar cliente, bairro ou rua", InputType.TYPE_CLASS_TEXT) else null
+        if (search != null) body.addView(search, fieldParams())
+        val refresh = secondaryButton("ATUALIZAR DADOS")
+        body.addView(refresh, buttonParams(46))
+        fun addCard(title: String, detail: String, color: Int = INK, action: (() -> Unit)? = null) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(12).toFloat(); setStroke(dp(1), LINE) }
+                elevation = dp(1).toFloat()
+                if (action != null) { isClickable = true; isFocusable = true }
+            }
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            addText(card, title, 15f, color, true, 0, 0, 0, 4)
+            addText(card, detail, 12f, MUTED, false, 0, 0, 0, 0)
+            if (action != null) card.setOnClickListener { action() }
+        }
+        val visits = mutableListOf<org.json.JSONObject>()
+        val customers = mutableMapOf<String, org.json.JSONObject>()
+        val receipts = mutableListOf<org.json.JSONObject>()
+        fun draw(filter: String = "") {
+            list.removeAllViews()
+            val q = filter.trim().lowercase()
+            when (module) {
+                "Rota", "Consulta online", "Agendamentos" -> {
+                    val selected = visits.filter { visit ->
+                        val customer = customers[visit.optString("customer_id")] ?: org.json.JSONObject()
+                        val text = listOf(customer.optString("full_name"), customer.optString("neighborhood"), customer.optString("city"),
+                            customer.optString("address_line"), customer.optString("address_number"), visit.optString("visit_status"), visit.optString("scheduled_at"))
+                            .joinToString(" ").lowercase()
+                        text.contains(q)
+                    }
+                    if (selected.isEmpty()) {
+                        addCard("Nenhum registro encontrado", "Sua empresa ainda não atribuiu visitas a esta rota ou a busca não encontrou resultados.")
+                    }
+                    selected.forEach { visit ->
+                        val c = customers[visit.optString("customer_id")] ?: org.json.JSONObject()
+                        val name = c.optString("full_name").ifBlank { "Cliente sem identificação" }
+                        val address = listOf(c.optString("address_line"), c.optString("address_number"), c.optString("neighborhood"), c.optString("city"))
+                            .filter { it.isNotBlank() }.joinToString(" · ")
+                        val state = when (visit.optString("visit_status")) {
+                            "visited" -> "VISITADO"; "no_answer" -> "NÃO ATENDEU"; "rescheduled" -> "REAGENDADO"; "refused" -> "RECUSOU"; else -> "PENDENTE"
+                        }
+                        val date = visit.optString("scheduled_at").take(16).replace("T", " ")
+                        val details = listOf(address, "Situação: $state", date.takeIf { it.isNotBlank() }?.let { "Agendado: $it" } ?: "").filter { it.isNotBlank() }.joinToString("\n")
+                        val card = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12))
+                            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(12).toFloat(); setStroke(dp(1), LINE) }
+                        }
+                        list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                        addText(card, name, 15f, INK, true, 0, 0, 0, 4)
+                        addText(card, details, 12f, MUTED, false, 0, 0, 0, 8)
+                        if (module != "Consulta online") {
+                            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                            card.addView(actions)
+                            fun actionButton(label: String, value: String) {
+                                val b = Button(this@MainActivity).apply {
+                                    text = label; isAllCaps = false; textSize = 10f
+                                    backgroundTintList = android.content.res.ColorStateList.valueOf(if (value == "visited") TEAL else BLUE)
+                                    setTextColor(Color.WHITE)
+                                }
+                                actions.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(2); rightMargin = dp(2) })
+                                b.setOnClickListener {
+                                    val current = session ?: return@setOnClickListener
+                                    b.isEnabled = false
+                                    executor.execute {
+                                        try {
+                                            SupabaseApi.updateCollectorVisit(current, visit.optString("id"), value)
+                                            runOnUiThread {
+                                                visit.put("visit_status", value)
+                                                status.text = "Visita atualizada no sistema."
+                                                draw(search?.text?.toString().orEmpty())
+                                            }
+                                        } catch (e: Exception) {
+                                            runOnUiThread { status.text = e.message ?: "Não foi possível atualizar a visita."; b.isEnabled = true }
+                                        }
+                                    }
+                                }
+                            }
+                            if (visit.optString("visit_status") != "visited") {
+                                actionButton("VISITADO", "visited")
+                                actionButton("NÃO ATENDEU", "no_answer")
+                            } else addText(card, "Visita concluída", 11f, TEAL, true, 0, 0, 0, 0)
+                        }
+                    }
+                }
+                "Recibos diversos", "Meu caixa" -> {
+                    val selected = receipts.filter { r ->
+                        listOf(r.optString("receipt_number"), r.optString("customer_name"), r.optString("payment_method"), r.optString("paid_at"))
+                            .joinToString(" ").lowercase().contains(q)
+                    }
+                    if (selected.isEmpty()) addCard("Nenhum recebimento encontrado", "Os comprovantes registrados por este usuário aparecerão aqui após a sincronização.")
+                    selected.forEach { r ->
+                        val amount = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(r.optDouble("total_amount"))
+                        val detail = "Recibo nº ${r.optString("receipt_number")} · $amount\n${r.optString("payment_method")} · ${r.optString("paid_at").take(16).replace("T"," ")}"
+                        addCard(r.optString("customer_name", "Cliente"), detail, TEAL) { printStoredReceipt(r) }
+                    }
+                }
+                "Vendas" -> addCard("Acesso de vendedor", "O envio de propostas é permitido somente a contas com perfil Vendedor.")
+                else -> addCard("Área não disponível", "Este módulo não está habilitado para o perfil atual.")
+            }
+        }
+        var load: () -> Unit = {}
+        refresh.setOnClickListener { load() }
+        search?.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { draw(s?.toString().orEmpty()) }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        load = {
+            val current = session
+            if (current == null) status.text = "Sessão expirada. Entre novamente."
+            else {
+                refresh.isEnabled = false
+                status.text = "Sincronizando informações..."
+                executor.execute {
+                    try {
+                        if (module == "Recibos diversos" || module == "Meu caixa") {
+                            val rows = SupabaseApi.getCollectorReceipts(current)
+                            runOnUiThread {
+                                receipts.clear()
+                                for (i in 0 until rows.length()) receipts.add(rows.getJSONObject(i))
+                                if (module == "Meu caixa") {
+                                    val total = receipts.sumOf { it.optDouble("total_amount") }
+                                    val money = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(total)
+                                    status.text = "Total registrado em ${receipts.size} recebimento(s): $money"
+                                } else status.text = "${receipts.size} comprovante(s) disponível(is). Toque para abrir a impressão."
+                                draw(search?.text?.toString().orEmpty())
+                                refresh.isEnabled = true
+                            }
+                        } else {
+                            val data = SupabaseApi.getCollectorPortfolio(current)
+                            runOnUiThread {
+                                visits.clear(); customers.clear()
+                                val vr = data.optJSONArray("visits") ?: org.json.JSONArray()
+                                for (i in 0 until vr.length()) visits.add(vr.getJSONObject(i))
+                                val cr = data.optJSONArray("customers") ?: org.json.JSONArray()
+                                for (i in 0 until cr.length()) { val c = cr.getJSONObject(i); customers[c.optString("id")] = c }
+                                status.text = "${visits.size} visita(s) vinculada(s) ao seu usuário."
+                                draw(search?.text?.toString().orEmpty())
+                                refresh.isEnabled = true
+                            }
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { status.text = e.message ?: "Falha ao consultar o módulo."; refresh.isEnabled = true }
+                    }
+                }
+            }
+        }
+        load()
+    }
+
+    private fun printStoredReceipt(data: org.json.JSONObject) {
+        val esc: (String) -> String = { Html.escapeHtml(it) }
+        val company = data.optJSONObject("company_snapshot") ?: org.json.JSONObject()
+        val companyName = company.optString("trade_name").ifBlank { company.optString("legal_name", session?.companyName ?: "APIPAX") }
+        val amount = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(data.optDouble("total_amount"))
+        val html = "<html><body style='font-family:Arial;color:#122b3d;padding:24px'>" +
+            "<h2 style='text-align:center;color:#0d334b'>APIPAX</h2><h3 style='text-align:center'>SEGUNDA VIA DE RECIBO</h3>" +
+            "<p><b>Empresa:</b> ${esc(companyName)}</p><p><b>Cliente:</b> ${esc(data.optString("customer_name"))}</p>" +
+            "<p><b>Recibo:</b> ${esc(data.optString("receipt_number"))}</p><p><b>Valor:</b> $amount</p>" +
+            "<p><b>Pagamento:</b> ${esc(data.optString("payment_method"))}</p><p><b>Data:</b> ${esc(data.optString("paid_at"))}</p>" +
+            "<p>Segunda via de comprovante de recebimento já registrado no APIPAX.</p></body></html>"
+        val web = WebView(this)
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                val manager = getSystemService(PRINT_SERVICE) as PrintManager
+                manager.print("APIPAX-Recibo-${data.optString("receipt_number")}", view.createPrintDocumentAdapter("APIPAX-Recibo"), android.print.PrintAttributes.Builder().build())
+                frame.removeView(view)
+            }
+        }
+        frame.addView(web, FrameLayout.LayoutParams(1, 1))
+        web.loadDataWithBaseURL(null, html, "text/HTML", "UTF-8", null)
     }
 
     private fun showCollections() {
