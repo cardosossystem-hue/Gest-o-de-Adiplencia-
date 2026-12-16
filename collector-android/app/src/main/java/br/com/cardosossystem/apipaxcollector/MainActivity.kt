@@ -367,6 +367,54 @@ class MainActivity : ComponentActivity() {
         addText(panel,"CONDIÇÕES DO CONTRATO",10f,TEAL,true,0,14,0,6)
         val planSpinner=Spinner(this)
         panel.addView(planSpinner,LinearLayout.LayoutParams(-1,dp(52)))
+        addText(panel,"DEPENDENTES DO PLANO",10f,TEAL,true,0,14,0,5)
+        addText(panel,"Adicione os familiares conforme o limite permitido pelo plano selecionado.",12f,MUTED,false,0,0,0,6)
+        val dependentRowsContainer=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        panel.addView(dependentRowsContainer,LinearLayout.LayoutParams(-1,-2))
+        val dependentFields=mutableListOf<List<EditText>>()
+        val addDependent=secondaryButton("+ ADICIONAR DEPENDENTE")
+        panel.addView(addDependent,buttonParams(46))
+        addDependent.isEnabled=false
+        addDependent.setOnClickListener {
+            val selected=plans.getOrNull(planSpinner.selectedItemPosition)
+            val limit=selected?.optInt("max_dependents",0) ?: 0
+            if(dependentFields.size>=limit) {
+                status.text="O plano selecionado permite até $limit dependente(s)."
+                return@setOnClickListener
+            }
+            val row=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                setPadding(dp(12),dp(10),dp(12),dp(10))
+                background=android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.rgb(244,248,248))
+                    cornerRadius=dp(12).toFloat()
+                    setStroke(dp(1),android.graphics.Color.rgb(218,230,230))
+                }
+            }
+            val depName=input("Nome completo do dependente",android.text.InputType.TYPE_CLASS_TEXT)
+            val depCpf=input("CPF (opcional)",android.text.InputType.TYPE_CLASS_NUMBER)
+            val depRg=input("RG (opcional)",android.text.InputType.TYPE_CLASS_TEXT)
+            val depBirth=input("Nascimento AAAA-MM-DD (opcional)",android.text.InputType.TYPE_CLASS_DATETIME)
+            val depRelationship=input("Parentesco (ex.: cônjuge, filho)",android.text.InputType.TYPE_CLASS_TEXT)
+            listOf("NOME *" to depName,"CPF" to depCpf,"RG" to depRg,"NASCIMENTO" to depBirth,"PARENTESCO *" to depRelationship).forEach { cardField(row,it.first,it.second) }
+            val remove=secondaryButton("REMOVER DEPENDENTE")
+            row.addView(remove,buttonParams(42))
+            dependentRowsContainer.addView(row,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+            val fields=listOf(depName,depCpf,depRg,depBirth,depRelationship)
+            dependentFields.add(fields)
+            remove.setOnClickListener {
+                dependentRowsContainer.removeView(row)
+                dependentFields.remove(fields)
+            }
+        }
+        planSpinner.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?) { addDependent.isEnabled=false }
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long) {
+                val limit=plans.getOrNull(position)?.optInt("max_dependents",0) ?: 0
+                addDependent.isEnabled=limit>dependentFields.size
+                status.text="Plano selecionado: limite de $limit dependente(s)."
+            }
+        }
         val fee=input("Taxa de adesão (R$)", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL).apply { setText("0,00") }
         val contractDate=input("Data do contrato AAAA-MM-DD", android.text.InputType.TYPE_CLASS_DATETIME).apply { setText(LocalDate.now().toString()) }
         val firstDue=input("Primeiro vencimento AAAA-MM-DD", android.text.InputType.TYPE_CLASS_DATETIME).apply { setText(LocalDate.now().plusMonths(1).toString()) }
@@ -427,10 +475,24 @@ class MainActivity : ComponentActivity() {
             status.text="Validando empresa, CPF e plano..."
             executor.execute {
                 try {
-                    val result=SupabaseApi.createCollectorContract(current,customer,plan.optString("plan_code"),amount,start.toString(),due.toString(),selectedPaymentMethod)
+                    val dependentPayload=org.json.JSONArray()
+                    dependentFields.forEach { fields ->
+                        val depName=fields[0].text.toString().trim()
+                        val depCpf=fields[1].text.toString().filter { it.isDigit() }
+                        val depBirth=fields[3].text.toString().trim()
+                        val relationship=fields[4].text.toString().trim()
+                        if(depName.isBlank() || relationship.isBlank()) throw IllegalArgumentException("Preencha nome e parentesco de cada dependente.")
+                        if(depCpf.isNotBlank() && depCpf.length!=11) throw IllegalArgumentException("O CPF do dependente deve conter 11 números.")
+                        if(depBirth.isNotBlank() && runCatching { LocalDate.parse(depBirth) }.isFailure) throw IllegalArgumentException("Data de nascimento do dependente inválida.")
+                        dependentPayload.put(org.json.JSONObject()
+                            .put("full_name",depName).put("cpf",depCpf)
+                            .put("rg",fields[2].text.toString().trim())
+                            .put("birth_date",depBirth).put("relationship",relationship))
+                    }
+                    val result=SupabaseApi.createCollectorContract(current,customer,plan.optString("plan_code"),amount,start.toString(),due.toString(),selectedPaymentMethod,dependentPayload)
                     val contractNumber=result.optLong("contract_number")
                     runOnUiThread {
-                        status.text="CONTRATO Nº $contractNumber FORMALIZADO!\n12 mensalidades geradas. Plano: ${plan.optString("plan_name")}. Valor mensal: "+java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt","BR")).format(result.optDouble("monthly_amount"))+". Situação inicial: Em carência."
+                        status.text="CONTRATO Nº $contractNumber FORMALIZADO!\n12 mensalidades e ${result.optInt("dependents_created")} dependente(s) registrados. Plano: ${plan.optString("plan_name")}. Valor mensal: "+java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt","BR")).format(result.optDouble("monthly_amount"))+". Situação inicial: Em carência."
                         submit.text="CONTRATO REGISTRADO"
                         submit.isEnabled=false
                         android.widget.Toast.makeText(this,"Contrato nº $contractNumber criado com sucesso.",android.widget.Toast.LENGTH_LONG).show()
