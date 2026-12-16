@@ -45,6 +45,15 @@ class MainActivity : ComponentActivity() {
 
     private enum class Screen { LOGIN, WELCOME, CONSENT, HOME }
 
+    // Mantém sessão e tela apenas durante recriações de configuração (ex.: rotação).
+    // Diferente de salvar em disco/Bundle, este objeto não sobrevive ao encerramento do processo.
+    private data class RetainedUiState(val session: CollectorSession, val screen: Screen)
+
+    override fun onRetainCustomNonConfigurationInstance(): Any? {
+        val activeSession = session ?: return null
+        return RetainedUiState(activeSession, currentScreen)
+    }
+
     private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (hasLocationPermissions()) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
@@ -63,13 +72,26 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = Color.WHITE
         if (Build.VERSION.SDK_INT >= 26) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        // Exige autenticação após encerramento do processo. A sessão segura continua disponível
-        // para o serviço de GPS, mas não mantém o usuário autenticado na abertura do app.
-        // Ao abrir o app para autenticação, encerra uma jornada anterior e remove a notificação persistente.
-        // Ao avançar em Continuar, a jornada autorizada poderá ser iniciada novamente.
-        stopService(Intent(this, LocationTrackingService::class.java))
-        session = null
-        showLogin()
+
+        val retained = lastCustomNonConfigurationInstance as? RetainedUiState
+        if (retained != null) {
+            // Rotação ou outra mudança de configuração: restaura a sessão autenticada
+            // e reabre exatamente a tela anterior, sem interromper a jornada GPS.
+            session = retained.session
+            currentScreen = retained.screen
+            when (retained.screen) {
+                Screen.LOGIN -> showLogin()
+                Screen.WELCOME -> showWelcome()
+                Screen.CONSENT -> showConsent()
+                Screen.HOME -> if (session?.role == "seller") showSellerHome() else showHome()
+            }
+        } else {
+            // Abertura real do aplicativo (inclusive após encerramento do processo):
+            // exige novo login e encerra eventual jornada anterior.
+            stopService(Intent(this, LocationTrackingService::class.java))
+            session = null
+            showLogin()
+        }
     }
 
     private fun setupFrame() {
