@@ -115,21 +115,6 @@ object SupabaseApi {
         return execute(request)
     }
 
-    fun recordInstallmentsPayment(session: CollectorSession, installmentIds: List<String>, paymentMethod: String, externalReference: String? = null): JSONObject {
-        if (installmentIds.isEmpty() || installmentIds.size > 12) throw IllegalArgumentException("Selecione de 1 a 12 mensalidades.")
-        val payload = JSONObject()
-            .put("p_installment_ids", JSONArray(installmentIds))
-            .put("p_payment_method", paymentMethod)
-            .put("p_paid_at", java.time.OffsetDateTime.now().toString())
-            .put("p_external_reference", externalReference?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-        val request = Request.Builder()
-            .url("$BASE_URL/rest/v1/rpc/record_installments_payment")
-            .header("apikey", PUBLISHABLE_KEY)
-            .header("Authorization", "Bearer ${session.accessToken}")
-            .post(payload.toString().toRequestBody(jsonType))
-            .build()
-        return execute(request)
-    }
 
     fun getSellerPlans(session: CollectorSession): List<JSONObject> {
         val request = Request.Builder()
