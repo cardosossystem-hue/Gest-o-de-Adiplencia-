@@ -423,7 +423,7 @@ class MainActivity : ComponentActivity() {
         cardField(panel,"DATA DO CONTRATO *",contractDate)
         cardField(panel,"PRIMEIRO VENCIMENTO *",firstDue)
         addText(panel,"FORMA DE PAGAMENTO",10f,MUTED,true,0,10,0,5)
-        val methods=listOf("Dinheiro","Pix","Cartão de débito","Cartão de crédito","Boleto","Outro")
+        val methods=listOf("Pix","Carnê","Escritório","Cobrador")
         val method=Spinner(this)
         method.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,methods)
         panel.addView(method,LinearLayout.LayoutParams(-1,dp(52)))
@@ -1295,6 +1295,11 @@ class MainActivity : ComponentActivity() {
         val search = input("Buscar por nome, bairro ou contrato", InputType.TYPE_CLASS_TEXT)
         body.addView(search, fieldParams())
         val status = addText(body, "Carregando clientes da sua rota...", 12f, MUTED, false, 0, 8, 0, 10)
+        addText(body, "SELECIONE A LOCALIZAÇÃO", 10f, TEAL, true, 0, 10, 0, 5)
+        val citySpinner = Spinner(this)
+        val neighborhoodSpinner = Spinner(this)
+        body.addView(citySpinner, LinearLayout.LayoutParams(-1, dp(50)))
+        body.addView(neighborhoodSpinner, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin=dp(8) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list, LinearLayout.LayoutParams(-1, -2))
         val portfolio = org.json.JSONObject()
@@ -1304,10 +1309,13 @@ class MainActivity : ComponentActivity() {
         fun draw(filter: String = "") {
             list.removeAllViews()
             val query = filter.trim().lowercase()
+            val selectedCity = citySpinner.selectedItem?.toString().orEmpty()
+            val selectedNeighborhood = neighborhoodSpinner.selectedItem?.toString().orEmpty()
             val filtered = customers.filter { c ->
                 val contract = contractsByCustomer[c.optString("id")]
-                listOf(c.optString("full_name"), c.optString("neighborhood"), c.optString("city"), c.optString("contract_number"), contract?.optString("id") ?: "")
-                    .any { it.lowercase().contains(query) }
+                val cityOk = selectedCity=="Todas as cidades" || c.optString("city").equals(selectedCity,true)
+                val neighborhoodOk = selectedNeighborhood=="Todos os bairros" || c.optString("neighborhood").equals(selectedNeighborhood,true)
+                cityOk && neighborhoodOk && listOf(c.optString("full_name"), c.optString("neighborhood"), c.optString("city"), c.optString("contract_number"), contract?.optString("id") ?: "").any { it.lowercase().contains(query) }
             }
             if (filtered.isEmpty()) {
                 addText(list, if (customers.isEmpty()) "Nenhum cliente foi atribuído à sua rota ainda." else "Nenhum cliente corresponde à busca.", 13f, MUTED, false, 0, 8, 0, 8)
@@ -1371,7 +1379,23 @@ class MainActivity : ComponentActivity() {
                                 val inst = installmentRows.getJSONObject(i)
                                 installmentsByContract.getOrPut(inst.optString("contract_id")) { mutableListOf() }.add(inst)
                             }
-                            status.text = "${customers.size} cliente(s) encontrados na sua rota."
+                            val cities = listOf("Todas as cidades") + customers.map { it.optString("city").trim() }.filter { it.isNotBlank() }.distinct().sorted()
+                            citySpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, cities)
+                            fun updateNeighborhoods() {
+                                val city = citySpinner.selectedItem?.toString().orEmpty()
+                                val neighborhoods = listOf("Todos os bairros") + customers.filter { city=="Todas as cidades" || it.optString("city").equals(city,true) }.map { it.optString("neighborhood").trim() }.filter { it.isNotBlank() }.distinct().sorted()
+                                neighborhoodSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, neighborhoods)
+                            }
+                            citySpinner.onItemSelectedListener = object: android.widget.AdapterView.OnItemSelectedListener {
+                                override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
+                                override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long) { updateNeighborhoods(); draw(search.text.toString()) }
+                            }
+                            neighborhoodSpinner.onItemSelectedListener = object: android.widget.AdapterView.OnItemSelectedListener {
+                                override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
+                                override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long) { draw(search.text.toString()) }
+                            }
+                            updateNeighborhoods()
+                            status.text = "${customers.size} cliente(s) disponíveis. Use os filtros para localizar inclusive clientes em dia."
                             draw(search.text.toString())
                             refresh.isEnabled = true
                         }
@@ -1436,7 +1460,7 @@ class MainActivity : ComponentActivity() {
             }
             if (installments.isNotEmpty()) {
                 addText(body, "FORMA DE RECEBIMENTO", 10f, MUTED, true, 0, 12, 0, 5)
-                val methods = listOf("Dinheiro" to "cash", "Pix" to "pix", "Débito" to "debit", "Crédito" to "credit", "Outro" to "other")
+                val methods = listOf("Pix" to "pix", "Carnê" to "carne", "Escritório" to "escritorio", "Cobrador" to "cobrador")
                 val method = Spinner(this)
                 method.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, methods.map { it.first })
                 body.addView(method, LinearLayout.LayoutParams(-1, dp(50)))
@@ -1476,8 +1500,9 @@ class MainActivity : ComponentActivity() {
         val esc: (String) -> String = { Html.escapeHtml(it) }
         val money = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(data.optDouble("total_amount"))
         val companyName = company.optString("trade_name").ifBlank { company.optString("legal_name") }
-        val method = when (data.optString("payment_method")) {
-            "cash" -> "Dinheiro"; "pix" -> "Pix"; "debit" -> "Cartão de débito"; "credit" -> "Cartão de crédito"; "other" -> "Outro"; else -> data.optString("payment_method")
+        val method = when (data.optString("payment_method").lowercase()) {
+            "cash" -> "Dinheiro"; "pix" -> "Pix"; "debit" -> "Cartão de débito"; "credit" -> "Cartão de crédito"; "other" -> "Outro"
+            "carne" -> "Carnê"; "escritorio" -> "Escritório"; "cobrador" -> "Cobrador"; else -> data.optString("payment_method")
         }
         val lines = (0 until installments.length()).joinToString("") { index ->
             val item = installments.getJSONObject(index)
