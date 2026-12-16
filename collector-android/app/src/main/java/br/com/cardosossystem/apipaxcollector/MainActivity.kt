@@ -335,14 +335,64 @@ class MainActivity : ComponentActivity() {
         }
         currentScreen = Screen.MODULE
         setupFrame()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        frame.addView(root, FrameLayout.LayoutParams(-1, -1))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(NAVY, BLUE, TEAL)
+            )
+        }
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(68)))
+        val backTop = Button(this).apply {
+            text = "‹"; textSize = 30f; isAllCaps = false
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(TEAL)
+            elevation = dp(2).toFloat()
+        }
+        header.addView(backTop, LinearLayout.LayoutParams(dp(48), dp(46)))
+        backTop.setOnClickListener { showHome() }
+        val headerBrand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+        header.addView(headerBrand, LinearLayout.LayoutParams(0, -2, 1f))
+        addWordmark(headerBrand, 21f, true)
+        addText(headerBrand, "NOVO CONTRATO", 10f, MINT, true, 0, 1, 0, 0)
         val scroll = ScrollView(this).apply { isFillViewport = true }
-        frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val panel = card()
         scroll.addView(panel)
-        addWordmark(panel, 27f)
-        addText(panel, "NOVO CONTRATO", 11f, TEAL, true, 0, 18, 0, 5)
-        addText(panel, "Cadastro direto pelo cobrador", 21f, INK, true, 0, 0, 0, 7)
-        addText(panel, "O contrato será registrado imediatamente na empresa, com número próprio e 12 mensalidades geradas automaticamente.", 13f, MUTED, false, 0, 0, 0, 15)
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(NAVY, BLUE, TEAL)
+            ).apply { cornerRadius = dp(16).toFloat() }
+        }
+        panel.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+        addText(hero, "✦  APIPAX", 12f, MINT, true, 0, 0, 0, 5)
+        addText(hero, "Cadastro direto pelo cobrador", 21f, Color.WHITE, true, 0, 0, 0, 7)
+        addText(hero, "O contrato será registrado imediatamente na empresa, com número próprio e 12 mensalidades geradas automaticamente.", 13f, Color.rgb(225, 242, 242), false, 0, 0, 0, 0)
+        fun sectionTitle(label: String, accent: Int) {
+            val strip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(11), dp(9), dp(11), dp(9))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.rgb(239, 247, 247))
+                    cornerRadius = dp(9).toFloat()
+                    setStroke(dp(1), accent)
+                }
+            }
+            val marker = android.view.View(this).apply { setBackgroundColor(accent) }
+            strip.addView(marker, LinearLayout.LayoutParams(dp(4), dp(22)).apply { rightMargin = dp(9) })
+            addText(strip, label, 10f, accent, true, 0, 0, 0, 0)
+            panel.addView(strip, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(12); bottomMargin = dp(6)
+            })
+        }
 
         val name=input("Nome completo", android.text.InputType.TYPE_CLASS_TEXT)
         val cpf=input("CPF (11 números)", android.text.InputType.TYPE_CLASS_NUMBER)
@@ -361,14 +411,14 @@ class MainActivity : ComponentActivity() {
             "DADOS DO TITULAR" to listOf("NOME COMPLETO *" to name,"CPF *" to cpf,"RG" to rg,"NASCIMENTO" to birth,"TELEFONE *" to phone,"E-MAIL" to email),
             "ENDEREÇO" to listOf("LOGRADOURO *" to address,"NÚMERO *" to number,"COMPLEMENTO" to complement,"BAIRRO *" to neighborhood,"CIDADE *" to city,"UF" to state,"CEP *" to postal)
         ).forEach { section ->
-            addText(panel, section.first, 10f, TEAL, true, 0, 12, 0, 5)
+            sectionTitle(section.first, if (section.first == "DADOS DO TITULAR") BLUE else TEAL)
             section.second.forEach { cardField(panel,it.first,it.second) }
         }
-        addText(panel,"CONDIÇÕES DO CONTRATO",10f,TEAL,true,0,14,0,6)
+        sectionTitle("CONDIÇÕES DO CONTRATO", NAVY)
         val planSpinner=Spinner(this)
         panel.addView(planSpinner,LinearLayout.LayoutParams(-1,dp(52)))
         var plans:List<org.json.JSONObject> = emptyList()
-        addText(panel,"DEPENDENTES DO PLANO",10f,TEAL,true,0,14,0,5)
+        sectionTitle("DEPENDENTES DO PLANO", TEAL)
         addText(panel,"Adicione os familiares conforme o limite permitido pelo plano selecionado.",12f,MUTED,false,0,0,0,6)
         val dependentRowsContainer=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         panel.addView(dependentRowsContainer,LinearLayout.LayoutParams(-1,-2))
@@ -430,9 +480,6 @@ class MainActivity : ComponentActivity() {
         val status=addText(panel,"Carregando planos ativos da empresa...",12f,MUTED,false,0,12,0,8)
         val submit=primaryButton("FORMALIZAR CONTRATO")
         panel.addView(submit,buttonParams(54))
-        val back=secondaryButton("Voltar ao início")
-        panel.addView(back,buttonParams(48))
-        back.setOnClickListener { showHome() }
         executor.execute {
             try {
                 val loaded=SupabaseApi.getSellerPlans(current)
