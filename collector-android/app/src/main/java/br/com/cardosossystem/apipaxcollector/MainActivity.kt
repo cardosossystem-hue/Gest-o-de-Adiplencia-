@@ -367,6 +367,7 @@ class MainActivity : ComponentActivity() {
         addText(panel,"CONDIÇÕES DO CONTRATO",10f,TEAL,true,0,14,0,6)
         val planSpinner=Spinner(this)
         panel.addView(planSpinner,LinearLayout.LayoutParams(-1,dp(52)))
+        var plans:List<org.json.JSONObject> = emptyList()
         addText(panel,"DEPENDENTES DO PLANO",10f,TEAL,true,0,14,0,5)
         addText(panel,"Adicione os familiares conforme o limite permitido pelo plano selecionado.",12f,MUTED,false,0,0,0,6)
         val dependentRowsContainer=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
@@ -379,7 +380,7 @@ class MainActivity : ComponentActivity() {
             val selected=plans.getOrNull(planSpinner.selectedItemPosition)
             val limit=selected?.optInt("max_dependents",0) ?: 0
             if(dependentFields.size>=limit) {
-                status.text="O plano selecionado permite até $limit dependente(s)."
+                android.widget.Toast.makeText(this,"O plano selecionado permite até $limit dependente(s).",android.widget.Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val row=LinearLayout(this).apply {
@@ -412,7 +413,7 @@ class MainActivity : ComponentActivity() {
             override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long) {
                 val limit=plans.getOrNull(position)?.optInt("max_dependents",0) ?: 0
                 addDependent.isEnabled=limit>dependentFields.size
-                status.text="Plano selecionado: limite de $limit dependente(s)."
+                addDependent.contentDescription="Adicionar dependente. Limite: $limit"
             }
         }
         val fee=input("Taxa de adesão (R$)", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL).apply { setText("0,00") }
@@ -432,7 +433,6 @@ class MainActivity : ComponentActivity() {
         val back=secondaryButton("Voltar ao início")
         panel.addView(back,buttonParams(48))
         back.setOnClickListener { showHome() }
-        var plans:List<org.json.JSONObject> = emptyList()
         executor.execute {
             try {
                 val loaded=SupabaseApi.getSellerPlans(current)
