@@ -723,6 +723,12 @@ class MainActivity : ComponentActivity() {
         val cashClosings = mutableListOf<org.json.JSONObject>()
         var cashOpenedAt = LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString()
         val brMoney = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR"))
+        val isReceiptInOpenPeriod: (org.json.JSONObject) -> Boolean = { receipt ->
+            runCatching {
+                java.time.OffsetDateTime.parse(receipt.optString("paid_at"))
+                    .isAfter(java.time.OffsetDateTime.parse(cashOpenedAt))
+            }.getOrDefault(false)
+        }
         fun draw(filter: String = "") {
             list.removeAllViews()
             val q = filter.trim().lowercase()
@@ -851,7 +857,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 "Recibos diversos", "Meu caixa" -> {
-                    val periodReceipts = receipts.filter { it.optString("paid_at").isNotBlank() && it.optString("paid_at") >= cashOpenedAt }
+                    val periodReceipts = receipts.filter { isReceiptInOpenPeriod(it) }
                     if (module == "Meu caixa") {
                         val cash = periodReceipts.filter { it.optString("payment_method").lowercase() in listOf("cash", "dinheiro") }.sumOf { it.optDouble("total_amount") }
                         val pix = periodReceipts.filter { it.optString("payment_method").lowercase() == "pix" }.sumOf { it.optDouble("total_amount") }
@@ -914,7 +920,7 @@ class MainActivity : ComponentActivity() {
                                 if (module == "Meu caixa") {
                                     cashOpenedAt = cashClosings.firstOrNull()?.optString("closed_at")?.takeIf { it.isNotBlank() }
                                         ?: LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString()
-                                    val currentRows = receipts.filter { it.optString("paid_at") >= cashOpenedAt }
+                                    val currentRows = receipts.filter { isReceiptInOpenPeriod(it) }
                                     status.text = "${currentRows.size} recebimento(s) desde a abertura atual · ${brMoney.format(currentRows.sumOf { it.optDouble("total_amount") })}"
                                 } else status.text = "${receipts.size} comprovante(s) disponível(is). Toque para abrir a impressão."
                                 draw(search?.text?.toString().orEmpty())
@@ -978,9 +984,11 @@ class MainActivity : ComponentActivity() {
                     }
                     closeCashButton.isEnabled = false
                     status.text = "Gravando fechamento do caixa..."
+                    val periodStart = cashOpenedAt
+                    val closingNotes = notes.text.toString()
                     executor.execute {
                         try {
-                            val closed = SupabaseApi.closeCollectorCash(current, cashOpenedAt, periodReceipts.size, total, cash, pix, debit, credit, other, declaredAmount, notes.text.toString())
+                            val closed = SupabaseApi.closeCollectorCash(current, periodStart, periodReceipts.size, total, cash, pix, debit, credit, other, declaredAmount, closingNotes)
                             runOnUiThread {
                                 cashClosings.add(0, closed)
                                 cashOpenedAt = closed.optString("closed_at").ifBlank { java.time.OffsetDateTime.now().toString() }
