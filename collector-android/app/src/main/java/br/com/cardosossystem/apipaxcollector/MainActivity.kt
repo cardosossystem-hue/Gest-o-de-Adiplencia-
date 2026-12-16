@@ -783,18 +783,96 @@ class MainActivity : ComponentActivity() {
         else {
             addText(body, "Plano: ${contract.optString("plan_code")} · Situação: ${contract.optString("status")}", 13f, INK, true, 0, 0, 0, 4)
             if (installments.isEmpty()) addText(body, "Não há mensalidades pendentes neste contrato.", 13f, TEAL, false, 0, 0, 0, 8)
+            val selected = mutableMapOf<String, android.widget.CheckBox>()
             installments.forEach { inst ->
                 val due = inst.optString("due_date")
                 val late = runCatching { LocalDate.parse(due).isBefore(LocalDate.now()) }.getOrDefault(false)
-                val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(13), dp(12), dp(13), dp(12)); background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(11).toFloat(); setStroke(dp(1), LINE) } }
+                val amountText = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(inst.optDouble("amount"))
+                val check = android.widget.CheckBox(this).apply {
+                    text = "Mensalidade ${inst.optInt("installment_number")}  ·  ${amountText}\\nVencimento: ${due} · ${if (late) "EM ATRASO" else "PENDENTE"}"
+                    textSize = 13f
+                    setTextColor(if (late) RED else INK)
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    buttonTintList = android.content.res.ColorStateList.valueOf(TEAL)
+                }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(8), dp(5), dp(8), dp(5))
+                    background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(11).toFloat(); setStroke(dp(1), LINE) }
+                }
                 body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-                addText(row, "Mensalidade ${inst.optInt("installment_number")}", 14f, INK, true, 0, 0, 0, 3)
-                addText(row, "Vencimento: ${due} · ${if (late) "EM ATRASO" else "PENDENTE"}", 12f, if (late) RED else MUTED, true, 0, 0, 0, 3)
-                addText(row, java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(inst.optDouble("amount")), 14f, INK, true, 0, 0, 0, 0)
+                row.addView(check)
+                selected[inst.optString("id")] = check
+            }
+            if (installments.isNotEmpty()) {
+                addText(body, "FORMA DE RECEBIMENTO", 10f, MUTED, true, 0, 12, 0, 5)
+                val methods = listOf("Dinheiro" to "cash", "Pix" to "pix", "Débito" to "debit", "Crédito" to "credit", "Outro" to "other")
+                val method = Spinner(this)
+                method.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, methods.map { it.first })
+                body.addView(method, LinearLayout.LayoutParams(-1, dp(50)))
+                val reference = input("Referência / observação (opcional)", InputType.TYPE_CLASS_TEXT)
+                body.addView(reference, fieldParams())
+                val payStatus = addText(body, "Selecione as mensalidades recebidas para emitir o recibo.", 12f, MUTED, false, 0, 8, 0, 8)
+                val pay = primaryButton("CONFIRMAR RECEBIMENTO E EMITIR RECIBO")
+                body.addView(pay, buttonParams(54))
+                pay.setOnClickListener {
+                    val ids = selected.filterValues { it.isChecked }.keys.toList()
+                    if (ids.isEmpty()) { payStatus.text = "Marque ao menos uma mensalidade."; return@setOnClickListener }
+                    if (ids.size > 12) { payStatus.text = "Selecione no máximo 12 mensalidades por recibo."; return@setOnClickListener }
+                    val current = session
+                    if (current == null) { payStatus.text = "Sessão expirada. Entre novamente."; return@setOnClickListener }
+                    pay.isEnabled = false
+                    payStatus.text = "Registrando pagamento com segurança..."
+                    executor.execute {
+                        try {
+                            val result = SupabaseApi.recordInstallmentsPayment(current, ids, methods[method.selectedItemPosition].second, reference.text.toString().trim())
+                            runOnUiThread {
+                                payStatus.text = "Pagamento registrado. Recibo nº ${result.optString("receipt_number")}."
+                                printCollectionReceipt(result)
+                                showCollections()
+                                android.widget.Toast.makeText(this, "Recebimento registrado com sucesso.", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        } catch (e: Exception) {
+                            runOnUiThread { payStatus.text = e.message ?: "Não foi possível registrar o pagamento."; pay.isEnabled = true }
+                        }
+                    }
+                }
             }
         }
-        val info = addText(body, "O registro de recebimentos será habilitado com validação de autorização do cobrador e emissão do recibo.", 12f, MUTED, false, 0, 12, 0, 0)
-        info.setLineSpacing(dp(3).toFloat(), 1f)
+    }
+
+    private fun printCollectionReceipt(data: org.json.JSONObject) {
+        val company = data.optJSONObject("company") ?: org.json.JSONObject()
+        val installments = data.optJSONArray("installments") ?: org.json.JSONArray()
+        val esc: (String) -> String = { Html.escapeHtml(it) }
+        val money = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(data.optDouble("total_amount"))
+        val method = when (data.optString("payment_method")) {
+            "cash" -> "Dinheiro"; "pix" -> "Pix"; "debit" -> "Cartão de débito"; "credit" -> "Cartão de crédito"; "other" -> "Outro"; else -> data.optString("payment_method")
+        }
+        val lines = (0 until installments.length()).joinToString("") { index ->
+            val item = installments.getJSONObject(index)
+            "<tr><td>Mensalidade ${item.optInt("number")}</td><td>${esc(item.optString("due_date"))}</td><td style='text-align:right'>${java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt","BR")).format(item.optDouble("amount"))}</td></tr>"
+        }
+        fun page(via: String): String =
+            "<section style='font:14px Arial;color:#122b3d;padding:22px;max-width:760px;margin:auto;page-break-after:always;border:1px dashed #8aa0aa'>" +
+            "<h2 style='text-align:center;color:#0d334b'>APIPAX</h2><h3 style='text-align:center'>RECIBO DE PAGAMENTO</h3>" +
+            "<p style='text-align:center;border:1px solid #148b82;padding:8px'><b>VIA ${via}</b></p>" +
+            "<p><b>Empresa:</b> ${esc(company.optString("trade_name", company.optString("legal_name"))}</p>" +
+            "<p><b>Cliente:</b> ${esc(data.optString("customer_name"))} &nbsp; <b>Contrato:</b> ${esc(data.optString("contract_number"))}</p>" +
+            "<p><b>Recibo:</b> ${esc(data.optString("receipt_number"))} &nbsp; <b>Data:</b> ${esc(data.optString("paid_at"))}</p>" +
+            "<p><b>Forma de recebimento:</b> ${esc(method)}</p><table style='width:100%;border-collapse:collapse' border='1' cellpadding='7'><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th></tr>${lines}</table>" +
+            "<h2 style='text-align:right'>Total recebido: ${money}</h2><p style='font-size:11px'>Documento emitido pelo sistema APIPAX. Guarde este comprovante.</p>" +
+            "<div style='margin-top:50px;border-top:1px solid #122b3d;padding-top:7px;text-align:center'>Assinatura / identificação do recebedor</div></section>"
+        val web = WebView(this)
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                val manager = getSystemService(PRINT_SERVICE) as PrintManager
+                manager.print("APIPAX-Recibo-${data.optString("receipt_number")}", view.createPrintDocumentAdapter("APIPAX-Recibo"), android.print.PrintAttributes.Builder().build())
+                frame.removeView(view)
+            }
+        }
+        frame.addView(web, FrameLayout.LayoutParams(1, 1))
+        web.loadDataWithBaseURL(null, "<html><body>${page("CLIENTE")}${page("ESCRITÓRIO")}</body></html>", "text/HTML", "UTF-8", null)
     }
 
     // Cada etapa ocupa a tela inteira. O conteúdo fica centralizado e só permite
