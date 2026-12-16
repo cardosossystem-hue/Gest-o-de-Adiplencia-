@@ -361,11 +361,11 @@ function collectorRouteForm(members,names){
  '<label class="field full">Nome da rota<input name="title" required placeholder="Ex.: Cobrança — Centro"></label>'+
  '<div class="field full"><div class="row between"><b>Bairros sob responsabilidade do cobrador</b><button type="button" class="soft" id="routeSelectAll" disabled>Marcar todos</button></div><div id="routeNeighborhoods" class="panel" style="margin:0;max-height:230px;overflow:auto"><span class="hint">Selecione uma cidade para listar os bairros cadastrados.</span></div></div>'+
  '<label class="field full">Observações<textarea name="notes" rows="2"></textarea></label></div>'+
- '<p class="hint">Os bairros são carregados automaticamente dos cadastros de clientes, sem duplicação. Ao salvar, o sistema inclui todas as ruas e clientes dos bairros marcados na cidade selecionada.</p>'+
+ '<p class="hint">Marque somente os bairros que ficarão sob responsabilidade deste cobrador. Ruas e clientes são vinculados automaticamente em segundo plano, sem aparecer nesta seleção.</p>'+
  '<button class="primary" type="submit">Salvar rota e paradas</button></form>');
  const form=$('#collectorRouteForm'),cityField=form.elements.city,area=$('#routeNeighborhoods'),allButton=$('#routeSelectAll');
  const norm=v=>String(v||'').trim().replace(/\\s+/g,' ').toUpperCase();
- const drawNeighborhoods=()=>{const city=norm(cityField.value);const neighborhoods=[...new Set(db.clients.filter(c=>norm(c.city)===city).map(c=>norm(c.neighborhood)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));area.innerHTML=neighborhoods.length?neighborhoods.map(n=>'<label style="display:flex;gap:9px;align-items:center;padding:7px;border-bottom:1px solid #e5edf0"><input type="checkbox" name="route_neighborhood" value="'+escapeHtml(n)+'"> <b>'+escapeHtml(n)+'</b><span class="hint">('+db.clients.filter(c=>norm(c.city)===city&&norm(c.neighborhood)===n).length+' clientes)</span></label>').join(''):'<span class="hint">Nenhum bairro cadastrado para esta cidade. Cadastre clientes primeiro.</span>';allButton.disabled=!neighborhoods.length;};
+ const drawNeighborhoods=()=>{const city=norm(cityField.value);const neighborhoods=[...new Set(db.clients.filter(c=>norm(c.city)===city).map(c=>norm(c.neighborhood)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));area.innerHTML=neighborhoods.length?neighborhoods.map(n=>'<label style="display:flex;gap:9px;align-items:center;padding:9px;border-bottom:1px solid #e5edf0"><input type="checkbox" name="route_neighborhood" value="'+escapeHtml(n)+'"> <b>'+escapeHtml(n)+'</b></label>').join(''):'<span class="hint">Nenhum bairro cadastrado para esta cidade. Cadastre clientes primeiro.</span>';allButton.disabled=!neighborhoods.length;};
  cityField.addEventListener('change',()=>{drawNeighborhoods();const title=form.elements.title;if(!title.value.trim()||title.dataset.autofill==='1'){title.value='Cobrança — '+norm(cityField.value);title.dataset.autofill='1'}});
  form.elements.title.addEventListener('input',e=>e.currentTarget.dataset.autofill='0');
  allButton.onclick=()=>area.querySelectorAll('[name="route_neighborhood"]').forEach(x=>x.checked=true);
@@ -382,7 +382,7 @@ function collectorRouteForm(members,names){
   const created=await supabase.from('collector_routes').insert(payload).select().single();if(created.error)throw created.error;
   const rows=candidates.map(c=>({organization_id:tenantId,route_id:created.data.id,collector_user_id:collector,customer_id:c.id,visit_status:'pending'}));
   const visits=await supabase.from('collector_visits').insert(rows);if(visits.error)throw new Error('A rota foi salva, mas as paradas não foram incluídas: '+visits.error.message);
-  $('#modal').classList.add('hidden');await renderGPS();toast('Rota salva para '+city+'. '+neighborhoods.length+' bairro(s), '+streets.length+' rua(s) e '+candidates.length+' cliente(s) vinculados.');
+  $('#modal').classList.add('hidden');await renderGPS();toast('Rota salva para '+city+' com '+neighborhoods.length+' bairro(s) selecionado(s).');
  }catch(err){toast(err.message||'Não foi possível salvar a rota.');b.disabled=false}}
 }
 async function updateCollectorRoute(id,status){
