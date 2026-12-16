@@ -422,11 +422,12 @@ class MainActivity : ComponentActivity() {
                 .put("city",city.text.toString().trim().uppercase()).put("state",state.text.toString().trim().uppercase())
                 .put("postal_code",postal.text.toString().filter { it.isDigit() })
             val amount=fee.text.toString().trim().replace(".","").replace(",",".").toDoubleOrNull() ?: 0.0
+            val selectedPaymentMethod=methods[method.selectedItemPosition]
             submit.isEnabled=false
             status.text="Validando empresa, CPF e plano..."
             executor.execute {
                 try {
-                    val result=SupabaseApi.createCollectorContract(current,customer,plan.optString("plan_code"),amount,start.toString(),due.toString(),methods[method.selectedItemPosition])
+                    val result=SupabaseApi.createCollectorContract(current,customer,plan.optString("plan_code"),amount,start.toString(),due.toString(),selectedPaymentMethod)
                     val contractNumber=result.optLong("contract_number")
                     runOnUiThread {
                         status.text="CONTRATO Nº $contractNumber FORMALIZADO!\n12 mensalidades geradas. Plano: ${plan.optString("plan_name")}. Valor mensal: "+java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt","BR")).format(result.optDouble("monthly_amount"))+". Situação inicial: Em carência."
