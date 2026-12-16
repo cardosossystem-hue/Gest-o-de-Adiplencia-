@@ -753,33 +753,94 @@ class MainActivity : ComponentActivity() {
                         if (module != "Consulta online") {
                             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
                             card.addView(actions)
+                            fun persistVisit(value: String, note: String? = null, newDateTime: String? = null) {
+                                val current = session
+                                if (current == null) {
+                                    status.text = "Sessão expirada. Entre novamente."
+                                    return
+                                }
+                                actions.isEnabled = false
+                                status.text = "Salvando resultado da visita..."
+                                executor.execute {
+                                    try {
+                                        SupabaseApi.updateCollectorVisit(current, visit.optString("id"), value, note, newDateTime)
+                                        runOnUiThread {
+                                            visit.put("visit_status", value)
+                                            if (!note.isNullOrBlank()) visit.put("notes", note)
+                                            if (!newDateTime.isNullOrBlank()) visit.put("scheduled_at", newDateTime)
+                                            status.text = "Resultado da visita salvo no APIPAX."
+                                            draw(search?.text?.toString().orEmpty())
+                                        }
+                                    } catch (e: Exception) {
+                                        runOnUiThread {
+                                            status.text = e.message ?: "Não foi possível atualizar a visita."
+                                            actions.isEnabled = true
+                                        }
+                                    }
+                                }
+                            }
+                            fun askVisitNote(value: String, newDateTime: String? = null) {
+                                val noteField = EditText(this@MainActivity).apply {
+                                    hint = "Observação do atendimento (opcional)"
+                                    minLines = 2
+                                    maxLines = 4
+                                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                                }
+                                android.app.AlertDialog.Builder(this@MainActivity)
+                                    .setTitle(when (value) {
+                                        "visited" -> "Confirmar visita realizada"
+                                        "no_answer" -> "Registrar que não atendeu"
+                                        "refused" -> "Registrar recusa"
+                                        else -> "Confirmar reagendamento"
+                                    })
+                                    .setView(noteField)
+                                    .setNegativeButton("Cancelar", null)
+                                    .setPositiveButton("Salvar") { _, _ -> persistVisit(value, noteField.text.toString(), newDateTime) }
+                                    .show()
+                            }
+                            fun askReschedule() {
+                                val cal = java.util.Calendar.getInstance()
+                                android.app.DatePickerDialog(this@MainActivity, { _, year, month, day ->
+                                    cal.set(year, month, day)
+                                    android.app.TimePickerDialog(this@MainActivity, { _, hour, minute ->
+                                        cal.set(java.util.Calendar.HOUR_OF_DAY, hour)
+                                        cal.set(java.util.Calendar.MINUTE, minute)
+                                        cal.set(java.util.Calendar.SECOND, 0)
+                                        cal.set(java.util.Calendar.MILLISECOND, 0)
+                                        val localDateTime = java.time.LocalDateTime.of(
+                                            year, month + 1, day, hour, minute
+                                        ).atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString()
+                                        askVisitNote("rescheduled", localDateTime)
+                                    }, 9, 0, true).show()
+                                }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).apply {
+                                    datePicker.minDate = System.currentTimeMillis()
+                                }.show()
+                            }
                             fun actionButton(label: String, value: String) {
                                 val b = Button(this@MainActivity).apply {
-                                    text = label; isAllCaps = false; textSize = 10f
-                                    backgroundTintList = android.content.res.ColorStateList.valueOf(if (value == "visited") TEAL else BLUE)
+                                    text = label
+                                    isAllCaps = false
+                                    textSize = 9f
                                     setTextColor(Color.WHITE)
+                                    backgroundTintList = android.content.res.ColorStateList.valueOf(
+                                        when (value) { "visited" -> TEAL; "refused" -> RED; else -> BLUE }
+                                    )
                                 }
-                                actions.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(2); rightMargin = dp(2) })
+                                actions.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                                    leftMargin = dp(2); rightMargin = dp(2)
+                                })
                                 b.setOnClickListener {
-                                    val current = session ?: return@setOnClickListener
-                                    b.isEnabled = false
-                                    executor.execute {
-                                        try {
-                                            SupabaseApi.updateCollectorVisit(current, visit.optString("id"), value)
-                                            runOnUiThread {
-                                                visit.put("visit_status", value)
-                                                status.text = "Visita atualizada no sistema."
-                                                draw(search?.text?.toString().orEmpty())
-                                            }
-                                        } catch (e: Exception) {
-                                            runOnUiThread { status.text = e.message ?: "Não foi possível atualizar a visita."; b.isEnabled = true }
-                                        }
+                                    when (value) {
+                                        "rescheduled" -> askReschedule()
+                                        else -> askVisitNote(value)
                                     }
                                 }
                             }
                             if (visit.optString("visit_status") != "visited") {
                                 actionButton("VISITADO", "visited")
                                 actionButton("NÃO ATENDEU", "no_answer")
+                                actionButton("REAGENDAR", "rescheduled")
+                                actionButton("RECUSOU", "refused")
                             } else addText(card, "Visita concluída", 11f, TEAL, true, 0, 0, 0, 0)
                         }
                     }
