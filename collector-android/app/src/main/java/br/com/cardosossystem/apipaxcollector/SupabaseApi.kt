@@ -99,20 +99,37 @@ object SupabaseApi {
         return JSONObject().put("visits", visits).put("customers", customers).put("contracts", contractRows).put("installments", installments)
     }
 
-    fun updateCollectorVisit(session: CollectorSession, visitId: String, status: String, notes: String? = null) {
+    fun updateCollectorVisit(
+        session: CollectorSession,
+        visitId: String,
+        status: String,
+        notes: String? = null,
+        scheduledAt: String? = null
+    ) {
         require(status in listOf("visited", "no_answer", "rescheduled", "refused", "pending"))
+        if (status == "rescheduled" && scheduledAt.isNullOrBlank()) {
+            throw IllegalArgumentException("Informe a nova data e horário da visita.")
+        }
         val payload = JSONObject()
             .put("visit_status", status)
-            .put("visited_at", if (status == "visited") java.time.OffsetDateTime.now().toString() else JSONObject.NULL)
-            .put("notes", notes?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            .put("notes", notes?.trim()?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+        if (status == "visited") {
+            payload.put("visited_at", java.time.OffsetDateTime.now().toString())
+        }
+        if (status == "rescheduled") {
+            payload.put("scheduled_at", scheduledAt)
+        }
         val request = Request.Builder()
-            .url("$BASE_URL/rest/v1/collector_visits?id=eq.$visitId&collector_user_id=eq.${session.userId}")
+            .url("$BASE_URL/rest/v1/collector_visits?id=eq.$visitId&collector_user_id=eq.${session.userId}&organization_id=eq.${session.organizationId}")
             .header("apikey", PUBLISHABLE_KEY)
             .header("Authorization", "Bearer ${session.accessToken}")
-            .header("Prefer", "return=minimal")
+            .header("Prefer", "return=representation")
             .patch(payload.toString().toRequestBody(jsonType))
             .build()
-        executeNoBody(request)
+        val updated = executeArray(request)
+        if (updated.length() == 0) {
+            throw IllegalStateException("A visita não foi atualizada. Confira se ela ainda está atribuída à sua conta.")
+        }
     }
 
     fun getCollectorReceipts(session: CollectorSession): JSONArray {
