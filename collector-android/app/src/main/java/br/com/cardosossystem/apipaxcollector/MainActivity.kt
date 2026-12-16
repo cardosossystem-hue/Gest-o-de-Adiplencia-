@@ -829,7 +829,6 @@ class MainActivity : ComponentActivity() {
                             runOnUiThread {
                                 payStatus.text = "Pagamento registrado. Recibo nº ${result.optString("receipt_number")}."
                                 printCollectionReceipt(result)
-                                showCollections()
                                 android.widget.Toast.makeText(this, "Recebimento registrado com sucesso.", android.widget.Toast.LENGTH_LONG).show()
                             }
                         } catch (e: Exception) {
@@ -869,6 +868,7 @@ class MainActivity : ComponentActivity() {
                 val manager = getSystemService(PRINT_SERVICE) as PrintManager
                 manager.print("APIPAX-Recibo-${data.optString("receipt_number")}", view.createPrintDocumentAdapter("APIPAX-Recibo"), android.print.PrintAttributes.Builder().build())
                 frame.removeView(view)
+                showCollections()
             }
         }
         frame.addView(web, FrameLayout.LayoutParams(1, 1))
