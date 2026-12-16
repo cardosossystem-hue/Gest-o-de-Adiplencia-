@@ -206,7 +206,13 @@ class MainActivity : ComponentActivity() {
                     runOnUiThread {
                         session = newSession
                         password.text.clear()
-                        showWelcome()
+                        // Após autenticar, seguir direto para os termos (primeiro acesso)
+                        // ou para o painel operacional. Não parar em tela intermediária.
+                        if (newSession.role == "collector" && !trackingConsentAccepted()) {
+                            showConsent()
+                        } else {
+                            showHome()
+                        }
                     }
                 } catch (e: Exception) {
                     runOnUiThread {
@@ -433,46 +439,186 @@ class MainActivity : ComponentActivity() {
         if (session?.role == "seller") { showSellerHome(); return }
         currentScreen = Screen.HOME
         setupFrame()
-        val shell = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(22), dp(20), dp(18))
-        }
-        frame.addView(shell, FrameLayout.LayoutParams(-1, -1))
-        val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        shell.addView(header)
-        addWordmark(header, 29f)
-        addText(header, session?.companyName ?: "Empresa", 14f, MUTED, false, 0, 2, 0, 2)
-        addText(header, "Olá, ${session?.collectorName ?: "Cobrador"}", 22f, INK, true, 0, 22, 0, 4)
-        addText(header, "Sua área de trabalho está pronta.", 14f, MUTED, false, 0, 0, 0, 18)
 
-        val content = card()
-        shell.addView(content, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(6); bottomMargin = dp(14) })
-        addText(content, "APIPAX Cobrador", 19f, INK, true, 0, 0, 0, 8)
-        addText(content, "A navegação será apresentada em telas próprias, sem uma página longa. As áreas operacionais serão organizadas conforme as referências visuais do aplicativo.", 14f, MUTED, false, 0, 0, 0, 12)
-        val sync = secondaryButton("Sincronizar agora")
-        content.addView(sync, buttonParams(48))
-        sync.setOnClickListener {
-            if (session != null && hasLocationPermissions() && trackingConsentAccepted()) {
-                try { LocationTrackingService.syncPending(this) } catch (_: Exception) {}
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        frame.addView(root, FrameLayout.LayoutParams(-1, -1))
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            setBackgroundColor(NAVY)
+        }
+        root.addView(top, LinearLayout.LayoutParams(-1, dp(64)))
+        val brand = TextView(this).apply {
+            text = "APIPAX"
+            textSize = 25f
+            letterSpacing = 0.06f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        }
+        top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val homeButton = Button(this).apply {
+            text = "Início"
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(BLUE)
+            minHeight = dp(40)
+        }
+        top.addView(homeButton, LinearLayout.LayoutParams(dp(82), dp(40)))
+        val menuButton = Button(this).apply {
+            text = "Menu"
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(BLUE)
+            minHeight = dp(40)
+        }
+        top.addView(menuButton, LinearLayout.LayoutParams(dp(82), dp(40)).apply { leftMargin = dp(8) })
+
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(22))
+        }
+        scroll.addView(body)
+
+        addText(body, session?.companyName ?: "Empresa", 13f, MUTED, false, 0, 0, 0, 4)
+        addText(body, "Olá, ${session?.collectorName ?: "Cobrador"}", 21f, INK, true, 0, 12, 0, 3)
+        addText(body, "Sua área de trabalho está pronta.", 14f, MUTED, false, 0, 0, 0, 14)
+
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        body.addView(stats, LinearLayout.LayoutParams(-1, dp(118)).apply { bottomMargin = dp(12) })
+        val statItems = listOf(
+            Triple("—", "Em atraso", RED),
+            Triple("—", "A vencer", ORANGE),
+            Triple("—", "Em dia", TEAL)
+        )
+        statItems.forEach { item ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), LINE)
+                }
+                elevation = dp(2).toFloat()
+            }
+            stats.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                leftMargin = dp(4); rightMargin = dp(4)
+            })
+            val dot = TextView(this).apply {
+                text = "●"
+                textSize = 25f
+                setTextColor(item.third)
+                gravity = Gravity.CENTER
+            }
+            tile.addView(dot)
+            addText(tile, item.first, 21f, INK, true, 0, 2, 0, 0).gravity = Gravity.CENTER
+            addText(tile, item.second, 11f, MUTED, false, 0, 1, 0, 0).gravity = Gravity.CENTER
+        }
+
+        val moduleTitle = addText(body, "ÁREAS DE TRABALHO", 11f, MUTED, true, 2, 8, 0, 8)
+        moduleTitle.letterSpacing = 0.08f
+        val modules = listOf(
+            Triple("Cobranças", "Recebimentos e mensalidades", "R$"),
+            Triple("Vendas", "Novas propostas de adesão", "+"),
+            Triple("Agendamentos", "Visitas e compromissos", "▣"),
+            Triple("Recibos diversos", "Comprovantes e recibos", "▤"),
+            Triple("Meu caixa", "Movimentações e fechamento", "$"),
+            Triple("Rota", "Roteiro de cobrança", "⌖"),
+            Triple("Consulta online", "Pesquisar informações", "⌕")
+        )
+        modules.forEachIndexed { index, item ->
+            val button = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(if (index == 0) NAVY else Color.WHITE)
+                    cornerRadius = dp(13).toFloat()
+                    setStroke(if (index == 0) 0 else dp(1), LINE)
+                }
+                elevation = dp(1).toFloat()
+                isClickable = true
+                isFocusable = true
+            }
+            body.addView(button, LinearLayout.LayoutParams(-1, dp(76)).apply { bottomMargin = dp(8) })
+            val symbol = TextView(this).apply {
+                text = item.third
+                textSize = 25f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(if (index == 0) MINT else TEAL)
+                gravity = Gravity.CENTER
+            }
+            button.addView(symbol, LinearLayout.LayoutParams(dp(48), -1))
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+            button.addView(labels, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
+            addText(labels, item.first, 16f, if (index == 0) Color.WHITE else INK, true, 0, 0, 0, 2)
+            addText(labels, item.second, 11f, if (index == 0) Color.rgb(211, 232, 237) else MUTED, false, 0, 0, 0, 0)
+            button.setOnClickListener {
+                android.widget.Toast.makeText(this, "A área ${item.first} será aberta na próxima etapa de implementação.", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
+
+        val sync = secondaryButton("Sincronizar dados")
+        body.addView(sync, buttonParams(48))
+        sync.setOnClickListener {
+            val current = session
+            if (current == null) {
+                android.widget.Toast.makeText(this, "Sessão não encontrada. Entre novamente.", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                try {
+                    LocationTrackingService.syncPending(this)
+                    android.widget.Toast.makeText(this, "Sincronização solicitada.", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    android.widget.Toast.makeText(this, "Não foi possível iniciar a sincronização agora.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        addText(body, "APIPAX · ${BuildConfig.VERSION_NAME} · CardososSystem", 10f, MUTED, false, 0, 14, 0, 4).gravity = Gravity.CENTER
+
+        menuButton.setOnClickListener {
+            val popup = android.widget.PopupMenu(this, menuButton)
+            popup.menu.add("Início")
+            popup.menu.add("Sincronizar dados")
+            popup.menu.add("Sair da conta")
+            popup.setOnMenuItemClickListener { item ->
+                when (item.title.toString()) {
+                    "Início" -> showHome()
+                    "Sincronizar dados" -> sync.performClick()
+                    "Sair da conta" -> {
+                        SecureStore.remove(this, LocationTrackingService.SESSION_KEY)
+                        session = null
+                        stopService(Intent(this, LocationTrackingService::class.java))
+                        showLogin()
+                    }
+                }
+                true
+            }
+            popup.show()
+        }
+        homeButton.setOnClickListener { showHome() }
+
         val refresh = SwipeRefreshLayout(this).apply {
             setOnRefreshListener {
-                if (session != null && hasLocationPermissions() && trackingConsentAccepted()) {
-                    try { LocationTrackingService.syncPending(this@MainActivity) } catch (_: Exception) {}
-                }
+                try { LocationTrackingService.syncPending(this@MainActivity) } catch (_: Exception) {}
                 postDelayed({ isRefreshing = false }, 900)
             }
         }
-        // O gesto de atualizar fica restrito ao painel atual, não envolve o login nem a tela de boas-vindas.
-        val panelText = TextView(this).apply {
-            text = "Puxe para baixo para sincronizar os dados."
-            textSize = 12f
+        // O gesto de atualizar permanece disponível sem envolver a tela de login.
+        refresh.addView(TextView(this).apply {
+            text = "Puxe para baixo para sincronizar"
             gravity = Gravity.CENTER
             setTextColor(MUTED)
-        }
-        refresh.addView(panelText)
-        shell.addView(refresh, LinearLayout.LayoutParams(-1, dp(48)))
+            textSize = 11f
+        })
     }
 
     // Cada etapa ocupa a tela inteira. O conteúdo fica centralizado e só permite
