@@ -99,6 +99,31 @@ object SupabaseApi {
         return JSONObject().put("visits", visits).put("customers", customers).put("contracts", contractRows).put("installments", installments)
     }
 
+    fun updateCollectorVisit(session: CollectorSession, visitId: String, status: String, notes: String? = null) {
+        require(status in listOf("visited", "no_answer", "rescheduled", "refused", "pending"))
+        val payload = JSONObject()
+            .put("visit_status", status)
+            .put("visited_at", if (status == "visited") java.time.OffsetDateTime.now().toString() else JSONObject.NULL)
+            .put("notes", notes?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+        val request = Request.Builder()
+            .url("$BASE_URL/rest/v1/collector_visits?id=eq.$visitId&collector_user_id=eq.${session.userId}")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .header("Prefer", "return=minimal")
+            .patch(payload.toString().toRequestBody(jsonType))
+            .build()
+        executeNoBody(request)
+    }
+
+    fun getCollectorReceipts(session: CollectorSession): JSONArray {
+        val request = Request.Builder()
+            .url("$BASE_URL/rest/v1/payment_receipts?select=*&received_by=eq.${session.userId}&order=created_at.desc&limit=100")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .get().build()
+        return executeArray(request)
+    }
+
     fun recordInstallmentsPayment(session: CollectorSession, installmentIds: List<String>, paymentMethod: String, externalReference: String? = null): JSONObject {
         if (installmentIds.isEmpty() || installmentIds.size > 12) throw IllegalArgumentException("Selecione de 1 a 12 mensalidades.")
         val payload = JSONObject()
