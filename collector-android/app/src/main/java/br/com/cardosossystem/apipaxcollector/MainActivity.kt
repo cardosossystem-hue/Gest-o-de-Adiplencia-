@@ -702,6 +702,8 @@ class MainActivity : ComponentActivity() {
         if (search != null) body.addView(search, fieldParams())
         val refresh = secondaryButton("ATUALIZAR DADOS")
         body.addView(refresh, buttonParams(46))
+        val closeCashButton = if (module == "Meu caixa") primaryButton("FECHAR CAIXA E CONFERIR JORNADA") else null
+        if (closeCashButton != null) body.addView(closeCashButton, buttonParams(52))
         fun addCard(title: String, detail: String, color: Int = INK, action: (() -> Unit)? = null) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -718,6 +720,9 @@ class MainActivity : ComponentActivity() {
         val visits = mutableListOf<org.json.JSONObject>()
         val customers = mutableMapOf<String, org.json.JSONObject>()
         val receipts = mutableListOf<org.json.JSONObject>()
+        val cashClosings = mutableListOf<org.json.JSONObject>()
+        var cashOpenedAt = LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString()
+        val brMoney = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR"))
         fun draw(filter: String = "") {
             list.removeAllViews()
             val q = filter.trim().lowercase()
@@ -846,13 +851,35 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 "Recibos diversos", "Meu caixa" -> {
-                    val selected = receipts.filter { r ->
+                    val periodReceipts = receipts.filter { it.optString("paid_at").isNotBlank() && it.optString("paid_at") >= cashOpenedAt }
+                    if (module == "Meu caixa") {
+                        val cash = periodReceipts.filter { it.optString("payment_method").lowercase() in listOf("cash", "dinheiro") }.sumOf { it.optDouble("total_amount") }
+                        val pix = periodReceipts.filter { it.optString("payment_method").lowercase() == "pix" }.sumOf { it.optDouble("total_amount") }
+                        val debit = periodReceipts.filter { it.optString("payment_method").lowercase() in listOf("debit", "debito", "débito") }.sumOf { it.optDouble("total_amount") }
+                        val credit = periodReceipts.filter { it.optString("payment_method").lowercase() in listOf("credit", "credito", "crédito") }.sumOf { it.optDouble("total_amount") }
+                        val other = periodReceipts.filter { it.optString("payment_method").lowercase() !in listOf("cash", "dinheiro", "pix", "debit", "debito", "débito", "credit", "credito", "crédito") }.sumOf { it.optDouble("total_amount") }
+                        val total = periodReceipts.sumOf { it.optDouble("total_amount") }
+                        addCard("CAIXA EM ABERTO", "Início: ${cashOpenedAt.take(16).replace("T", " ")}\n${periodReceipts.size} recebimento(s) nesta jornada", TEAL)
+                        addCard("TOTAL RECEBIDO", brMoney.format(total), NAVY)
+                        addCard("DINHEIRO", brMoney.format(cash), TEAL)
+                        addCard("PIX", brMoney.format(pix), TEAL)
+                        addCard("CARTÃO DE DÉBITO", brMoney.format(debit), TEAL)
+                        addCard("CARTÃO DE CRÉDITO", brMoney.format(credit), TEAL)
+                        addCard("OUTROS", brMoney.format(other), MUTED)
+                        addCard("CONFERÊNCIA", "O total considera somente recibos registrados para sua conta após o último fechamento.")
+                        if (cashClosings.isNotEmpty()) {
+                            val last = cashClosings.first()
+                            val declaredText = if (last.isNull("declared_cash_amount")) "Não informado" else brMoney.format(last.optDouble("declared_cash_amount"))
+                            addCard("ÚLTIMO FECHAMENTO", "Data: ${last.optString("closed_at").take(16).replace("T", " ")}\nTotal: ${brMoney.format(last.optDouble("total_amount"))}\nDinheiro declarado: $declaredText")
+                        }
+                    }
+                    val selected = periodReceipts.filter { r ->
                         listOf(r.optString("receipt_number"), r.optString("customer_name"), r.optString("payment_method"), r.optString("paid_at"))
                             .joinToString(" ").lowercase().contains(q)
                     }
-                    if (selected.isEmpty()) addCard("Nenhum recebimento encontrado", "Os comprovantes registrados por este usuário aparecerão aqui após a sincronização.")
+                    if (selected.isEmpty()) addCard("Nenhum recebimento encontrado", if (module == "Meu caixa") "Os recebimentos desta jornada aparecerão aqui após a sincronização." else "Os comprovantes registrados por este usuário aparecerão aqui após a sincronização.")
                     selected.forEach { r ->
-                        val amount = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(r.optDouble("total_amount"))
+                        val amount = brMoney.format(r.optDouble("total_amount"))
                         val detail = "Recibo nº ${r.optString("receipt_number")} · $amount\n${r.optString("payment_method")} · ${r.optString("paid_at").take(16).replace("T"," ")}"
                         addCard(r.optString("customer_name", "Cliente"), detail, TEAL) { printStoredReceipt(r) }
                     }
@@ -878,13 +905,17 @@ class MainActivity : ComponentActivity() {
                     try {
                         if (module == "Recibos diversos" || module == "Meu caixa") {
                             val rows = SupabaseApi.getCollectorReceipts(current)
+                            val closures = if (module == "Meu caixa") SupabaseApi.getCollectorCashClosings(current) else org.json.JSONArray()
                             runOnUiThread {
                                 receipts.clear()
                                 for (i in 0 until rows.length()) receipts.add(rows.getJSONObject(i))
+                                cashClosings.clear()
+                                for (i in 0 until closures.length()) cashClosings.add(closures.getJSONObject(i))
                                 if (module == "Meu caixa") {
-                                    val total = receipts.sumOf { it.optDouble("total_amount") }
-                                    val money = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(total)
-                                    status.text = "Total registrado em ${receipts.size} recebimento(s): $money"
+                                    cashOpenedAt = cashClosings.firstOrNull()?.optString("closed_at")?.takeIf { it.isNotBlank() }
+                                        ?: LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString()
+                                    val currentRows = receipts.filter { it.optString("paid_at") >= cashOpenedAt }
+                                    status.text = "${currentRows.size} recebimento(s) desde a abertura atual · ${brMoney.format(currentRows.sumOf { it.optDouble("total_amount") })}"
                                 } else status.text = "${receipts.size} comprovante(s) disponível(is). Toque para abrir a impressão."
                                 draw(search?.text?.toString().orEmpty())
                                 refresh.isEnabled = true
@@ -907,6 +938,61 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+        closeCashButton?.setOnClickListener {
+            val current = session
+            if (current == null) {
+                status.text = "Sessão expirada. Entre novamente."
+                return@setOnClickListener
+            }
+            val periodReceipts = receipts.filter { it.optString("paid_at") >= cashOpenedAt }
+            val cash = periodReceipts.filter { it.optString("payment_method").lowercase() in listOf("cash", "dinheiro") }.sumOf { it.optDouble("total_amount") }
+            val pix = periodReceipts.filter { it.optString("payment_method").lowercase() == "pix" }.sumOf { it.optDouble("total_amount") }
+            val debit = periodReceipts.filter { it.optString("payment_method").lowercase() in listOf("debit", "debito", "débito") }.sumOf { it.optDouble("total_amount") }
+            val credit = periodReceipts.filter { it.optString("payment_method").lowercase() in listOf("credit", "credito", "crédito") }.sumOf { it.optDouble("total_amount") }
+            val other = periodReceipts.filter { it.optString("payment_method").lowercase() !in listOf("cash", "dinheiro", "pix", "debit", "debito", "débito", "credit", "credito", "crédito") }.sumOf { it.optDouble("total_amount") }
+            val total = periodReceipts.sumOf { it.optDouble("total_amount") }
+            val declared = EditText(this).apply { hint = "Dinheiro contado em mãos (R$)"; inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
+            val notes = EditText(this).apply { hint = "Observações do fechamento (opcional)"; minLines = 2; maxLines = 3 }
+            val fields = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(8), dp(20), 0)
+                val summary = TextView(this@MainActivity).apply {
+                    text = "Total do sistema: ${brMoney.format(total)}\nDinheiro: ${brMoney.format(cash)} · Pix: ${brMoney.format(pix)}\nDébito: ${brMoney.format(debit)} · Crédito: ${brMoney.format(credit)} · Outros: ${brMoney.format(other)}\nRecibos: ${periodReceipts.size}"
+                    textSize = 13f; setTextColor(INK); setPadding(0, 0, 0, dp(12))
+                }
+                addView(summary)
+                addView(declared, LinearLayout.LayoutParams(-1, dp(52)))
+                addView(notes, LinearLayout.LayoutParams(-1, dp(84)))
+            }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Conferir e fechar caixa")
+                .setView(fields)
+                .setNegativeButton("Voltar", null)
+                .setPositiveButton("Confirmar fechamento") { _, _ ->
+                    val raw = declared.text.toString().trim().replace(".", "").replace(",", ".")
+                    val declaredAmount = raw.toDoubleOrNull()
+                    if (declared.text.isNotBlank() && (declaredAmount == null || declaredAmount < 0)) {
+                        status.text = "Informe um valor válido para o dinheiro contado."
+                        return@setPositiveButton
+                    }
+                    closeCashButton.isEnabled = false
+                    status.text = "Gravando fechamento do caixa..."
+                    executor.execute {
+                        try {
+                            val closed = SupabaseApi.closeCollectorCash(current, cashOpenedAt, periodReceipts.size, total, cash, pix, debit, credit, other, declaredAmount, notes.text.toString())
+                            runOnUiThread {
+                                cashClosings.add(0, closed)
+                                cashOpenedAt = closed.optString("closed_at").ifBlank { java.time.OffsetDateTime.now().toString() }
+                                status.text = "Caixa fechado e conferência registrada no APIPAX."
+                                draw(search?.text?.toString().orEmpty())
+                                closeCashButton.isEnabled = true
+                            }
+                        } catch (e: Exception) {
+                            runOnUiThread { status.text = e.message ?: "Não foi possível fechar o caixa."; closeCashButton.isEnabled = true }
+                        }
+                    }
+                }.show()
         }
         load()
     }
