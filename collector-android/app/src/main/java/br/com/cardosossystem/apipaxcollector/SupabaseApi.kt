@@ -86,11 +86,20 @@ object SupabaseApi {
             return executeArray(request)
         }
         val visits = getRows("collector_visits?select=id,customer_id,visit_status,route_id,scheduled_at&collector_user_id=eq.${session.userId}&order=scheduled_at.asc")
-        val customerIds = (0 until visits.length()).mapNotNull { visits.optJSONObject(it)?.optString("customer_id")?.takeIf { id -> id.isNotBlank() } }.distinct()
-        if (customerIds.isEmpty()) return JSONObject().put("visits", visits).put("customers", JSONArray()).put("contracts", JSONArray()).put("installments", JSONArray())
+        val ownContracts = getRows("contracts?select=id,customer_id,plan_code,monthly_amount,status,first_due_date,contract_date&seller_user_id=eq.${session.userId}&order=contract_date.desc")
+        val customerIds = ((0 until visits.length()).mapNotNull { visits.optJSONObject(it)?.optString("customer_id")?.takeIf { id -> id.isNotBlank() } } +
+            (0 until ownContracts.length()).mapNotNull { ownContracts.optJSONObject(it)?.optString("customer_id")?.takeIf { id -> id.isNotBlank() } }).distinct()
+        if (customerIds.isEmpty()) return JSONObject().put("visits", visits).put("customers", JSONArray()).put("contracts", ownContracts).put("installments", JSONArray())
         val customerFilter = URLEncoder.encode("in.(" + customerIds.joinToString(",") + ")", "UTF-8")
         val customers = getRows("customers?select=id,full_name,phone,address_line,address_number,neighborhood,city,contract_number&id=$customerFilter&order=full_name.asc")
-        val contractRows = getRows("contracts?select=id,customer_id,plan_code,monthly_amount,status,first_due_date,contract_date&customer_id=$customerFilter&order=contract_date.desc")
+        val routeContracts = getRows("contracts?select=id,customer_id,plan_code,monthly_amount,status,first_due_date,contract_date&customer_id=$customerFilter&order=contract_date.desc")
+        val mergedContracts = JSONArray()
+        val seenContractIds = mutableSetOf<String>()
+        for (source in listOf(routeContracts, ownContracts)) for (i in 0 until source.length()) {
+            val row = source.getJSONObject(i)
+            if (seenContractIds.add(row.optString("id"))) mergedContracts.put(row)
+        }
+        val contractRows = mergedContracts
         val contractIds = (0 until contractRows.length()).mapNotNull { contractRows.optJSONObject(it)?.optString("id")?.takeIf { id -> id.isNotBlank() } }.distinct()
         val installments = if (contractIds.isEmpty()) JSONArray() else {
             val contractFilter = URLEncoder.encode("in.(" + contractIds.joinToString(",") + ")", "UTF-8")
@@ -206,9 +215,36 @@ object SupabaseApi {
     }
 
 
+    fun createCollectorContract(
+        session: CollectorSession,
+        customerData: JSONObject,
+        planCode: String,
+        adhesionFee: Double,
+        contractDate: String,
+        firstDueDate: String,
+        paymentMethod: String
+    ): JSONObject {
+        require(session.role == "collector") { "Somente o cobrador pode formalizar contratos por este aplicativo." }
+        val payload = JSONObject()
+            .put("p_organization_id", session.organizationId)
+            .put("p_customer", customerData)
+            .put("p_plan_code", planCode)
+            .put("p_adhesion_fee", adhesionFee)
+            .put("p_contract_date", contractDate)
+            .put("p_first_due_date", firstDueDate)
+            .put("p_payment_method", paymentMethod.ifBlank { JSONObject.NULL })
+        val request = Request.Builder()
+            .url("$BASE_URL/rest/v1/rpc/collector_create_contract")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        return execute(request)
+    }
+
     fun getSellerPlans(session: CollectorSession): List<JSONObject> {
         val request = Request.Builder()
-            .url("$BASE_URL/rest/v1/organization_plans?select=plan_code,plan_name,monthly_amount&organization_id=eq.${session.organizationId}&active=eq.true&order=plan_name")
+            .url("$BASE_URL/rest/v1/organization_plans?select=plan_code,plan_name,monthly_amount,benefits,max_dependents&organization_id=eq.${session.organizationId}&active=eq.true&order=plan_name")
             .header("apikey", PUBLISHABLE_KEY)
             .header("Authorization", "Bearer ${session.accessToken}")
             .get().build()
