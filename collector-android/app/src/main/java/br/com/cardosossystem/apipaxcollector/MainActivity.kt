@@ -449,6 +449,7 @@ class MainActivity : ComponentActivity() {
         submit.setOnClickListener {
             val plan=plans.getOrNull(planSpinner.selectedItemPosition)
             if(plan==null) { status.text="Selecione um plano ativo."; return@setOnClickListener }
+            if(dependentFields.size>plan.optInt("max_dependents",0)) { status.text="O plano permite até ${plan.optInt("max_dependents",0)} dependente(s). Remova o excedente."; return@setOnClickListener }
             val required=listOf(name,cpf,phone,address,number,neighborhood,city,postal,contractDate,firstDue)
             if(required.any { it.text.toString().trim().isBlank() }) { status.text="Preencha todos os campos obrigatórios."; return@setOnClickListener }
             val cpfDigits=cpf.text.toString().filter { it.isDigit() }
