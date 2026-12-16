@@ -134,11 +134,59 @@ object SupabaseApi {
 
     fun getCollectorReceipts(session: CollectorSession): JSONArray {
         val request = Request.Builder()
-            .url("$BASE_URL/rest/v1/payment_receipts?select=*&received_by=eq.${session.userId}&order=created_at.desc&limit=100")
+            .url("$BASE_URL/rest/v1/payment_receipts?select=*&organization_id=eq.${session.organizationId}&received_by=eq.${session.userId}&order=paid_at.asc&limit=1000")
             .header("apikey", PUBLISHABLE_KEY)
             .header("Authorization", "Bearer ${session.accessToken}")
             .get().build()
         return executeArray(request)
+    }
+
+    fun getCollectorCashClosings(session: CollectorSession): JSONArray {
+        val request = Request.Builder()
+            .url("$BASE_URL/rest/v1/collector_cash_closings?select=*&organization_id=eq.${session.organizationId}&collector_user_id=eq.${session.userId}&order=closed_at.desc&limit=30")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .get().build()
+        return executeArray(request)
+    }
+
+    fun closeCollectorCash(
+        session: CollectorSession,
+        openedAt: String,
+        receiptCount: Int,
+        totalAmount: Double,
+        cashAmount: Double,
+        pixAmount: Double,
+        debitAmount: Double,
+        creditAmount: Double,
+        otherAmount: Double,
+        declaredCashAmount: Double?,
+        notes: String?
+    ): JSONObject {
+        val payload = JSONObject()
+            .put("organization_id", session.organizationId)
+            .put("collector_user_id", session.userId)
+            .put("opened_at", openedAt)
+            .put("closed_at", java.time.OffsetDateTime.now().toString())
+            .put("receipt_count", receiptCount)
+            .put("total_amount", totalAmount)
+            .put("cash_amount", cashAmount)
+            .put("pix_amount", pixAmount)
+            .put("debit_amount", debitAmount)
+            .put("credit_amount", creditAmount)
+            .put("other_amount", otherAmount)
+            .put("declared_cash_amount", declaredCashAmount ?: JSONObject.NULL)
+            .put("notes", notes?.trim()?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+        val request = Request.Builder()
+            .url("$BASE_URL/rest/v1/collector_cash_closings")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .header("Prefer", "return=representation")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        val rows = executeArray(request)
+        if (rows.length() == 0) throw IllegalStateException("O fechamento não foi gravado.")
+        return rows.getJSONObject(0)
     }
 
     fun recordInstallmentsPayment(session: CollectorSession, installmentIds: List<String>, paymentMethod: String, externalReference: String? = null): JSONObject {
