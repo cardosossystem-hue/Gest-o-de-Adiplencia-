@@ -1253,162 +1253,123 @@ class MainActivity : ComponentActivity() {
         web.loadDataWithBaseURL(null, html, "text/HTML", "UTF-8", null)
     }
 
-    private fun showCollections() {
+    private fun showCollections(city: String? = null, neighborhood: String? = null, street: String? = null) {
         currentScreen = Screen.COLLECTIONS
         setupFrame()
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         frame.addView(root, FrameLayout.LayoutParams(-1, -1))
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            setBackgroundColor(NAVY)
-        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(8)); setBackgroundColor(NAVY) }
         root.addView(header, LinearLayout.LayoutParams(-1, dp(62)))
-        val back = Button(this).apply {
-            text = "‹"
-            textSize = 28f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(BLUE)
-        }
+        val back = Button(this).apply { text = "‹"; textSize = 28f; isAllCaps = false; setTextColor(Color.WHITE); backgroundTintList = android.content.res.ColorStateList.valueOf(BLUE) }
         header.addView(back, LinearLayout.LayoutParams(dp(48), dp(44)))
-        val headerTitle = TextView(this).apply {
-            text = "Cobranças"
-            textSize = 20f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setPadding(dp(12), 0, 0, 0)
-        }
+        val headerTitle = TextView(this).apply { text = "Cobranças"; textSize = 20f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif", Typeface.BOLD); setPadding(dp(12), 0, 0, 0) }
         header.addView(headerTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        back.setOnClickListener { showHome() }
-
+        back.setOnClickListener {
+            when { street != null -> showCollections(city, neighborhood); neighborhood != null -> showCollections(city); city != null -> showCollections(); else -> showHome() }
+        }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(24))
-        }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(24)) }
         scroll.addView(body)
-        addText(body, "CLIENTES DA SUA ROTA", 11f, TEAL, true, 0, 0, 0, 5)
-        addText(body, "Consulte mensalidades pendentes dos clientes atribuídos a você.", 13f, MUTED, false, 0, 0, 0, 12)
-        val search = input("Buscar por nome, bairro ou contrato", InputType.TYPE_CLASS_TEXT)
-        body.addView(search, fieldParams())
-        val status = addText(body, "Carregando clientes da sua rota...", 12f, MUTED, false, 0, 8, 0, 10)
-        addText(body, "SELECIONE A LOCALIZAÇÃO", 10f, TEAL, true, 0, 10, 0, 5)
-        val citySpinner = Spinner(this)
-        val neighborhoodSpinner = Spinner(this)
-        body.addView(citySpinner, LinearLayout.LayoutParams(-1, dp(50)))
-        body.addView(neighborhoodSpinner, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin=dp(8) })
+        val heading = when { street != null -> "CLIENTES DA RUA"; neighborhood != null -> "RUAS DO BAIRRO"; city != null -> "BAIRROS DA CIDADE"; else -> "SELECIONE A CIDADE" }
+        val subtitle = when { street != null -> "$street · $neighborhood · $city"; neighborhood != null -> "$neighborhood · $city"; city != null -> "Selecione o bairro onde fará a cobrança."; else -> "Selecione uma cidade cadastrada para iniciar." }
+        addText(body, heading, 11f, TEAL, true, 0, 0, 0, 5)
+        addText(body, subtitle, 13f, MUTED, false, 0, 0, 0, 12)
+        val status = addText(body, "Carregando cidades e rota...", 12f, MUTED, false, 0, 4, 0, 10)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list, LinearLayout.LayoutParams(-1, -2))
-        val portfolio = org.json.JSONObject()
         val customers = mutableListOf<org.json.JSONObject>()
         val contractsByCustomer = mutableMapOf<String, org.json.JSONObject>()
         val installmentsByContract = mutableMapOf<String, MutableList<org.json.JSONObject>>()
-        fun draw(filter: String = "") {
+        fun streetName(c: org.json.JSONObject) = c.optString("street").ifBlank { c.optString("address_line") }.ifBlank { "Rua não informada" }.trim()
+        fun addChoice(name: String, detail: String, count: Int, action: () -> Unit) {
+            val card = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(15), dp(15), dp(14), dp(15)); background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(13).toFloat(); setStroke(dp(1), LINE) }; elevation = dp(1).toFloat(); isClickable = true; isFocusable = true }
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            addText(labels, name, 16f, INK, true, 0, 0, 0, 4)
+            addText(labels, detail, 12f, MUTED, false, 0, 0, 0, 0)
+            val qty = TextView(this).apply { text = count.toString(); textSize = 14f; setTextColor(TEAL); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; background = GradientDrawable().apply { setColor(BG); cornerRadius = dp(18).toFloat() }; setPadding(dp(11), dp(7), dp(11), dp(7)) }
+            card.addView(qty)
+            card.addView(TextView(this).apply { text = "›"; textSize = 26f; setTextColor(TEAL); setPadding(dp(10), 0, 0, 0) })
+            card.setOnClickListener { action() }
+        }
+        fun render() {
             list.removeAllViews()
-            val query = filter.trim().lowercase()
-            val selectedCity = citySpinner.selectedItem?.toString().orEmpty()
-            val selectedNeighborhood = neighborhoodSpinner.selectedItem?.toString().orEmpty()
-            val filtered = customers.filter { c ->
-                val contract = contractsByCustomer[c.optString("id")]
-                val cityOk = selectedCity=="Todas as cidades" || c.optString("city").equals(selectedCity,true)
-                val neighborhoodOk = selectedNeighborhood=="Todos os bairros" || c.optString("neighborhood").equals(selectedNeighborhood,true)
-                cityOk && neighborhoodOk && listOf(c.optString("full_name"), c.optString("neighborhood"), c.optString("city"), c.optString("contract_number"), contract?.optString("id") ?: "").any { it.lowercase().contains(query) }
-            }
-            if (filtered.isEmpty()) {
-                addText(list, if (customers.isEmpty()) "Nenhum cliente foi atribuído à sua rota ainda." else "Nenhum cliente corresponde à busca.", 13f, MUTED, false, 0, 8, 0, 8)
-                return
-            }
-            filtered.forEach { customer ->
-                val contract = contractsByCustomer[customer.optString("id")]
-                val installments = contract?.let { installmentsByContract[it.optString("id")] } ?: emptyList()
-                val overdue = installments.count { runCatching { LocalDate.parse(it.optString("due_date")).isBefore(LocalDate.now()) }.getOrDefault(false) }
-                val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(14), dp(13), dp(14), dp(13))
-                    background = GradientDrawable().apply {
-                        setColor(Color.WHITE); cornerRadius = dp(13).toFloat(); setStroke(dp(1), LINE)
+            val cityRows = customers.filter { it.optString("city").trim().equals(city, true) }
+            val neighborhoodRows = cityRows.filter { it.optString("neighborhood").trim().equals(neighborhood, true) }
+            when {
+                street != null -> {
+                    val rows = neighborhoodRows.filter { streetName(it).equals(street, true) }.sortedBy { it.optString("full_name") }
+                    if (rows.isEmpty()) addText(list, "Nenhum cliente encontrado nesta rua.", 13f, MUTED, false, 0, 8, 0, 8)
+                    rows.forEach { customer ->
+                        val contract = contractsByCustomer[customer.optString("id")]
+                        val installments = contract?.let { installmentsByContract[it.optString("id")] } ?: emptyList()
+                        val overdue = installments.count { runCatching { LocalDate.parse(it.optString("due_date")).isBefore(LocalDate.now()) }.getOrDefault(false) }
+                        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(13), dp(14), dp(13)); background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(13).toFloat(); setStroke(dp(1), LINE) }; elevation = dp(1).toFloat(); isClickable = true; isFocusable = true }
+                        list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+                        addText(card, customer.optString("full_name", "Cliente"), 16f, INK, true, 0, 0, 0, 4)
+                        addText(card, "Nº ${customer.optString("address_number")} · ${customer.optString("neighborhood")} · ${customer.optString("city")}", 12f, MUTED, false, 0, 0, 0, 8)
+                        val amount = installments.sumOf { it.optDouble("amount", 0.0) }
+                        addText(card, "${installments.size} mensalidade(s) pendente(s) · ${overdue} em atraso", 12f, if (overdue > 0) RED else TEAL, true, 0, 0, 0, 3)
+                        addText(card, "Total pendente: " + java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(amount), 13f, INK, true, 0, 0, 0, 0)
+                        card.setOnClickListener { showCollectionDetail(customer, contract, installments, city, neighborhood, street) }
                     }
-                    elevation = dp(1).toFloat()
-                    isClickable = true
-                    isFocusable = true
                 }
-                list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
-                addText(card, customer.optString("full_name", "Cliente"), 16f, INK, true, 0, 0, 0, 4)
-                val address = listOf(customer.optString("neighborhood"), customer.optString("city")).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-                addText(card, address.ifBlank { "Endereço não informado" }, 12f, MUTED, false, 0, 0, 0, 8)
-                val amount = installments.sumOf { it.optDouble("amount", 0.0) }
-                addText(card, "${installments.size} mensalidade(s) pendente(s) · ${overdue} em atraso", 12f, if (overdue > 0) RED else TEAL, true, 0, 0, 0, 3)
-                addText(card, "Total pendente: " + java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(amount), 13f, INK, true, 0, 0, 0, 0)
-                card.setOnClickListener { showCollectionDetail(customer, contract, installments) }
+                neighborhood != null -> {
+                    val streets = neighborhoodRows.map { streetName(it) }.distinct().sorted()
+                    if (streets.isEmpty()) addText(list, "Nenhuma rua cadastrada neste bairro.", 13f, MUTED, false, 0, 8, 0, 8)
+                    streets.forEach { name -> addChoice(name, "Ruas cadastradas neste bairro", neighborhoodRows.count { streetName(it).equals(name, true) }) { showCollections(city, neighborhood, name) } }
+                }
+                city != null -> {
+                    val neighborhoods = cityRows.map { it.optString("neighborhood").trim() }.filter { it.isNotBlank() }.distinct().sorted()
+                    if (neighborhoods.isEmpty()) addText(list, "Nenhum bairro cadastrado nesta cidade.", 13f, MUTED, false, 0, 8, 0, 8)
+                    neighborhoods.forEach { name -> addChoice(name, "Bairros cadastrados", cityRows.count { it.optString("neighborhood").trim().equals(name, true) }) { showCollections(city, name) } }
+                }
+                else -> {
+                    val cities = customers.map { it.optString("city").trim() }.filter { it.isNotBlank() }.distinct().sorted()
+                    if (cities.isEmpty()) addText(list, "Nenhuma cidade cadastrada na sua rota.", 13f, MUTED, false, 0, 8, 0, 8)
+                    cities.forEach { name -> addChoice(name, "Cidades cadastradas", customers.count { it.optString("city").trim().equals(name, true) }) { showCollections(name) } }
+                }
             }
         }
-        search.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { draw(s?.toString().orEmpty()) }
-            override fun afterTextChanged(s: android.text.Editable?) {}
-        })
-        var loadPortfolio: () -> Unit = {}
-        val refresh = secondaryButton("Atualizar clientes")
+        val refresh = secondaryButton("Atualizar cidades e rota")
         body.addView(refresh, buttonParams(48))
-        refresh.setOnClickListener { loadPortfolio() }
-        loadPortfolio = {
+        fun loadPortfolio() {
             val current = session
-            if (current == null) {
-                status.text = "Sessão expirada. Entre novamente."
-            } else {
-                refresh.isEnabled = false
-                status.text = "Atualizando rota e mensalidades..."
-                executor.execute {
-                    try {
-                        val data = SupabaseApi.getCollectorPortfolio(current)
-                        runOnUiThread {
-                            customers.clear(); contractsByCustomer.clear(); installmentsByContract.clear()
-                            val customerRows = data.getJSONArray("customers")
-                            for (i in 0 until customerRows.length()) customers.add(customerRows.getJSONObject(i))
-                            val contractRows = data.getJSONArray("contracts")
-                            for (i in 0 until contractRows.length()) {
-                                val c = contractRows.getJSONObject(i)
-                                val customerId = c.optString("customer_id")
-                                if (!contractsByCustomer.containsKey(customerId)) contractsByCustomer[customerId] = c
-                            }
-                            val installmentRows = data.getJSONArray("installments")
-                            for (i in 0 until installmentRows.length()) {
-                                val inst = installmentRows.getJSONObject(i)
-                                installmentsByContract.getOrPut(inst.optString("contract_id")) { mutableListOf() }.add(inst)
-                            }
-                            val cities = listOf("Todas as cidades") + customers.map { it.optString("city").trim() }.filter { it.isNotBlank() }.distinct().sorted()
-                            citySpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, cities)
-                            fun updateNeighborhoods() {
-                                val city = citySpinner.selectedItem?.toString().orEmpty()
-                                val neighborhoods = listOf("Todos os bairros") + customers.filter { city=="Todas as cidades" || it.optString("city").equals(city,true) }.map { it.optString("neighborhood").trim() }.filter { it.isNotBlank() }.distinct().sorted()
-                                neighborhoodSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, neighborhoods)
-                            }
-                            citySpinner.onItemSelectedListener = object: android.widget.AdapterView.OnItemSelectedListener {
-                                override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
-                                override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long) { updateNeighborhoods(); draw(search.text.toString()) }
-                            }
-                            neighborhoodSpinner.onItemSelectedListener = object: android.widget.AdapterView.OnItemSelectedListener {
-                                override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
-                                override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long) { draw(search.text.toString()) }
-                            }
-                            updateNeighborhoods()
-                            status.text = "${customers.size} cliente(s) disponíveis. Use os filtros para localizar inclusive clientes em dia."
-                            draw(search.text.toString())
-                            refresh.isEnabled = true
+            if (current == null) { status.text = "Sessão expirada. Entre novamente."; return }
+            refresh.isEnabled = false
+            status.text = "Sincronizando cidades, bairros, ruas e clientes..."
+            executor.execute {
+                try {
+                    val data = SupabaseApi.getCollectorPortfolio(current)
+                    runOnUiThread {
+                        customers.clear(); contractsByCustomer.clear(); installmentsByContract.clear()
+                        val customerRows = data.getJSONArray("customers")
+                        for (i in 0 until customerRows.length()) customers.add(customerRows.getJSONObject(i))
+                        val contractRows = data.getJSONArray("contracts")
+                        for (i in 0 until contractRows.length()) {
+                            val contract = contractRows.getJSONObject(i)
+                            val customerId = contract.optString("customer_id")
+                            if (!contractsByCustomer.containsKey(customerId)) contractsByCustomer[customerId] = contract
                         }
-                    } catch (e: Exception) {
-                        runOnUiThread { status.text = e.message ?: "Não foi possível carregar sua rota."; refresh.isEnabled = true }
+                        val installmentRows = data.getJSONArray("installments")
+                        for (i in 0 until installmentRows.length()) {
+                            val installment = installmentRows.getJSONObject(i)
+                            installmentsByContract.getOrPut(installment.optString("contract_id")) { mutableListOf() }.add(installment)
+                        }
+                        status.text = "${customers.size} cliente(s) carregados na sua rota."
+                        refresh.isEnabled = true
+                        render()
                     }
-                }
+                } catch (e: Exception) { runOnUiThread { status.text = e.message ?: "Não foi possível carregar sua rota."; refresh.isEnabled = true } }
             }
         }
+        refresh.setOnClickListener { loadPortfolio() }
         loadPortfolio()
     }
 
-    private fun showCollectionDetail(customer: org.json.JSONObject, contract: org.json.JSONObject?, installments: List<org.json.JSONObject>) {
+    private fun showCollectionDetail(customer: org.json.JSONObject, contract: org.json.JSONObject?, installments: List<org.json.JSONObject>, city: String? = null, neighborhood: String? = null, street: String? = null) {
         currentScreen = Screen.COLLECTIONS
         setupFrame()
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1425,7 +1386,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(10), 0, 0, 0)
         }
         header.addView(headerTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        back.setOnClickListener { showCollections() }
+        back.setOnClickListener { showCollections(city, neighborhood, street) }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(24)) }
