@@ -76,6 +76,29 @@ object SupabaseApi {
         return CollectorSession(access, refresh, expires, userId, organizationId, collectorName, companyName, role)
     }
 
+    fun getCollectorPortfolio(session: CollectorSession): JSONObject {
+        fun getRows(path: String): JSONArray {
+            val request = Request.Builder()
+                .url("$BASE_URL/rest/v1/$path")
+                .header("apikey", PUBLISHABLE_KEY)
+                .header("Authorization", "Bearer ${session.accessToken}")
+                .get().build()
+            return executeArray(request)
+        }
+        val visits = getRows("collector_visits?select=id,customer_id,visit_status,route_id,scheduled_at&collector_user_id=eq.${session.userId}&order=scheduled_at.asc")
+        val customerIds = (0 until visits.length()).mapNotNull { visits.optJSONObject(it)?.optString("customer_id")?.takeIf { id -> id.isNotBlank() } }.distinct()
+        if (customerIds.isEmpty()) return JSONObject().put("visits", visits).put("customers", JSONArray()).put("contracts", JSONArray()).put("installments", JSONArray())
+        val customerFilter = URLEncoder.encode("in.(" + customerIds.joinToString(",") + ")", "UTF-8")
+        val customers = getRows("customers?select=id,full_name,phone,address_line,address_number,neighborhood,city,contract_number&id=$customerFilter&order=full_name.asc")
+        val contractRows = getRows("contracts?select=id,customer_id,plan_code,monthly_amount,status,first_due_date,contract_date&customer_id=$customerFilter&order=contract_date.desc")
+        val contractIds = (0 until contractRows.length()).mapNotNull { contractRows.optJSONObject(it)?.optString("id")?.takeIf { id -> id.isNotBlank() } }.distinct()
+        val installments = if (contractIds.isEmpty()) JSONArray() else {
+            val contractFilter = URLEncoder.encode("in.(" + contractIds.joinToString(",") + ")", "UTF-8")
+            getRows("installments?select=id,contract_id,installment_number,due_date,amount,status&contract_id=$contractFilter&status=eq.pending&order=due_date.asc")
+        }
+        return JSONObject().put("visits", visits).put("customers", customers).put("contracts", contractRows).put("installments", installments)
+    }
+
     fun getSellerPlans(session: CollectorSession): List<JSONObject> {
         val request = Request.Builder()
             .url("$BASE_URL/rest/v1/organization_plans?select=plan_code,plan_name,monthly_amount&organization_id=eq.${session.organizationId}&active=eq.true&order=plan_name")
