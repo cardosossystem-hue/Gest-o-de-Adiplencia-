@@ -828,7 +828,6 @@ class MainActivity : ComponentActivity() {
         }
 
         val sync = secondaryButton("Sincronizar dados")
-        body.addView(sync, buttonParams(48))
         sync.setOnClickListener {
             val current = session
             if (current == null) {
@@ -926,7 +925,6 @@ class MainActivity : ComponentActivity() {
         val search = if (module == "Consulta online" || module == "Rota") input("Pesquisar cliente, bairro ou rua", InputType.TYPE_CLASS_TEXT) else null
         if (search != null) body.addView(search, fieldParams())
         val refresh = secondaryButton("ATUALIZAR DADOS")
-        body.addView(refresh, buttonParams(46))
         val closeCashButton = if (module == "Meu caixa") primaryButton("FECHAR CAIXA E CONFERIR JORNADA") else null
         if (closeCashButton != null) body.addView(closeCashButton, buttonParams(52))
         fun addCard(title: String, detail: String, color: Int = INK, action: (() -> Unit)? = null) {
@@ -1334,7 +1332,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         val refresh = secondaryButton("Atualizar cidades e rota")
-        body.addView(refresh, buttonParams(48))
         fun loadPortfolio() {
             val current = session
             if (current == null) { status.text = "Sessão expirada. Entre novamente."; return }
