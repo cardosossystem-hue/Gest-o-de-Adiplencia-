@@ -326,6 +326,121 @@ class MainActivity : ComponentActivity() {
         later.setOnClickListener { showHome() }
     }
 
+    private fun showNewContract() {
+        val current = session
+        if (current == null || current.role != "collector") {
+            android.widget.Toast.makeText(this, "Apenas cobradores ativos podem formalizar contratos.", android.widget.Toast.LENGTH_LONG).show()
+            showHome()
+            return
+        }
+        currentScreen = Screen.MODULE
+        setupFrame()
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        val panel = card()
+        scroll.addView(panel)
+        addWordmark(panel, 27f)
+        addText(panel, "NOVO CONTRATO", 11f, TEAL, true, 0, 18, 0, 5)
+        addText(panel, "Cadastro direto pelo cobrador", 21f, INK, true, 0, 0, 0, 7)
+        addText(panel, "O contrato será registrado imediatamente na empresa, com número próprio e 12 mensalidades geradas automaticamente.", 13f, MUTED, false, 0, 0, 0, 15)
+
+        val name=input("Nome completo", android.text.InputType.TYPE_CLASS_TEXT)
+        val cpf=input("CPF (11 números)", android.text.InputType.TYPE_CLASS_NUMBER)
+        val rg=input("RG", android.text.InputType.TYPE_CLASS_TEXT)
+        val birth=input("Nascimento AAAA-MM-DD (opcional)", android.text.InputType.TYPE_CLASS_DATETIME)
+        val phone=input("Telefone / WhatsApp", android.text.InputType.TYPE_CLASS_PHONE)
+        val email=input("E-mail (opcional)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val address=input("Logradouro", android.text.InputType.TYPE_CLASS_TEXT)
+        val number=input("Número", android.text.InputType.TYPE_CLASS_TEXT)
+        val complement=input("Complemento (opcional)", android.text.InputType.TYPE_CLASS_TEXT)
+        val neighborhood=input("Bairro", android.text.InputType.TYPE_CLASS_TEXT)
+        val city=input("Cidade", android.text.InputType.TYPE_CLASS_TEXT)
+        val state=input("UF", android.text.InputType.TYPE_CLASS_TEXT)
+        val postal=input("CEP (8 números)", android.text.InputType.TYPE_CLASS_NUMBER)
+        listOf(
+            "DADOS DO TITULAR" to listOf("NOME COMPLETO *" to name,"CPF *" to cpf,"RG" to rg,"NASCIMENTO" to birth,"TELEFONE *" to phone,"E-MAIL" to email),
+            "ENDEREÇO" to listOf("LOGRADOURO *" to address,"NÚMERO *" to number,"COMPLEMENTO" to complement,"BAIRRO *" to neighborhood,"CIDADE *" to city,"UF" to state,"CEP *" to postal)
+        ).forEach { section ->
+            addText(panel, section.first, 10f, TEAL, true, 0, 12, 0, 5)
+            section.second.forEach { cardField(panel,it.first,it.second) }
+        }
+        addText(panel,"CONDIÇÕES DO CONTRATO",10f,TEAL,true,0,14,0,6)
+        val planSpinner=Spinner(this)
+        panel.addView(planSpinner,LinearLayout.LayoutParams(-1,dp(52)))
+        val fee=input("Taxa de adesão (R$)", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL).apply { setText("0,00") }
+        val contractDate=input("Data do contrato AAAA-MM-DD", android.text.InputType.TYPE_CLASS_DATETIME).apply { setText(LocalDate.now().toString()) }
+        val firstDue=input("Primeiro vencimento AAAA-MM-DD", android.text.InputType.TYPE_CLASS_DATETIME).apply { setText(LocalDate.now().plusMonths(1).toString()) }
+        cardField(panel,"TAXA DE ADESÃO",fee)
+        cardField(panel,"DATA DO CONTRATO *",contractDate)
+        cardField(panel,"PRIMEIRO VENCIMENTO *",firstDue)
+        addText(panel,"FORMA DE PAGAMENTO",10f,MUTED,true,0,10,0,5)
+        val methods=listOf("Dinheiro","Pix","Cartão de débito","Cartão de crédito","Boleto","Outro")
+        val method=Spinner(this)
+        method.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,methods)
+        panel.addView(method,LinearLayout.LayoutParams(-1,dp(52)))
+        val status=addText(panel,"Carregando planos ativos da empresa...",12f,MUTED,false,0,12,0,8)
+        val submit=primaryButton("FORMALIZAR CONTRATO")
+        panel.addView(submit,buttonParams(54))
+        val back=secondaryButton("Voltar ao início")
+        panel.addView(back,buttonParams(48))
+        back.setOnClickListener { showHome() }
+        var plans:List<org.json.JSONObject> = emptyList()
+        executor.execute {
+            try {
+                val loaded=SupabaseApi.getSellerPlans(current)
+                runOnUiThread {
+                    plans=loaded
+                    planSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,plans.map {
+                        it.optString("plan_name")+" · "+java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt","BR")).format(it.optDouble("monthly_amount"))
+                    })
+                    status.text=if(plans.isEmpty()) "A empresa não possui planos ativos com preço configurado." else "Confira os dados antes de formalizar."
+                    submit.isEnabled=plans.isNotEmpty()
+                }
+            } catch(e:Exception) { runOnUiThread { status.text=e.message ?: "Falha ao carregar planos."; submit.isEnabled=false } }
+        }
+        submit.setOnClickListener {
+            val plan=plans.getOrNull(planSpinner.selectedItemPosition)
+            if(plan==null) { status.text="Selecione um plano ativo."; return@setOnClickListener }
+            val required=listOf(name,cpf,phone,address,number,neighborhood,city,postal,contractDate,firstDue)
+            if(required.any { it.text.toString().trim().isBlank() }) { status.text="Preencha todos os campos obrigatórios."; return@setOnClickListener }
+            val cpfDigits=cpf.text.toString().filter { it.isDigit() }
+            if(cpfDigits.length!=11) { status.text="O CPF deve conter 11 números."; return@setOnClickListener }
+            if(postal.text.toString().filter { it.isDigit() }.length!=8) { status.text="O CEP deve conter 8 números."; return@setOnClickListener }
+            val start=runCatching { LocalDate.parse(contractDate.text.toString().trim()) }.getOrNull()
+            val due=runCatching { LocalDate.parse(firstDue.text.toString().trim()) }.getOrNull()
+            if(start==null || due==null || due.isBefore(start)) { status.text="Confira as datas. O vencimento não pode anteceder o contrato."; return@setOnClickListener }
+            val born=birth.text.toString().trim()
+            if(born.isNotBlank() && runCatching { LocalDate.parse(born) }.isFailure) { status.text="Data de nascimento inválida."; return@setOnClickListener }
+            val customer=org.json.JSONObject()
+                .put("full_name",name.text.toString().trim())
+                .put("cpf",cpfDigits).put("rg",rg.text.toString().trim())
+                .put("birth_date",born).put("phone",phone.text.toString().trim())
+                .put("email",email.text.toString().trim())
+                .put("address_line",address.text.toString().trim()).put("address_number",number.text.toString().trim())
+                .put("complement",complement.text.toString().trim())
+                .put("neighborhood",neighborhood.text.toString().trim().uppercase())
+                .put("city",city.text.toString().trim().uppercase()).put("state",state.text.toString().trim().uppercase())
+                .put("postal_code",postal.text.toString().filter { it.isDigit() })
+            val amount=fee.text.toString().trim().replace(".","").replace(",",".").toDoubleOrNull() ?: 0.0
+            submit.isEnabled=false
+            status.text="Validando empresa, CPF e plano..."
+            executor.execute {
+                try {
+                    val result=SupabaseApi.createCollectorContract(current,customer,plan.optString("plan_code"),amount,start.toString(),due.toString(),methods[method.selectedItemPosition])
+                    val contractNumber=result.optLong("contract_number")
+                    runOnUiThread {
+                        status.text="CONTRATO Nº $contractNumber FORMALIZADO!\n12 mensalidades geradas. Plano: ${plan.optString("plan_name")}. Valor mensal: "+java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt","BR")).format(result.optDouble("monthly_amount"))+". Situação inicial: Em carência."
+                        submit.text="CONTRATO REGISTRADO"
+                        submit.isEnabled=false
+                        android.widget.Toast.makeText(this,"Contrato nº $contractNumber criado com sucesso.",android.widget.Toast.LENGTH_LONG).show()
+                    }
+                } catch(e:Exception) {
+                    runOnUiThread { status.text=e.message ?: "Não foi possível formalizar o contrato."; submit.isEnabled=true }
+                }
+            }
+        }
+    }
+
     private fun showSellerHome() {
         currentScreen = Screen.HOME
         setupFrame()
@@ -560,6 +675,7 @@ class MainActivity : ComponentActivity() {
         val modules = listOf(
             Triple("Cobranças", "Recebimentos e mensalidades", "💳"),
             Triple("Vendas", "Novas propostas de adesão", "📝"),
+            Triple("Novo contrato", "Cadastrar cliente e formalizar contrato", "📄"),
             Triple("Agendamentos", "Visitas e compromissos", "📅"),
             Triple("Recibos diversos", "Comprovantes e recibos", "🧾"),
             Triple("Meu caixa", "Recebimentos registrados", "💰"),
@@ -597,6 +713,7 @@ class MainActivity : ComponentActivity() {
                 when (item.first) {
                     "Cobranças" -> showCollections()
                     "Vendas" -> if (session?.role == "seller") showSellerHome() else showModule("Vendas")
+                    "Novo contrato" -> if (session?.role == "collector") showNewContract() else showModule("Novo contrato")
                     else -> showModule(item.first)
                 }
             }
