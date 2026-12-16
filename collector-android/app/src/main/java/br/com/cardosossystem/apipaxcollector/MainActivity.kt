@@ -454,11 +454,13 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(top, LinearLayout.LayoutParams(-1, dp(64)))
         val brand = TextView(this).apply {
-            text = "APIPAX"
+            val word = SpannableString("APIPAX")
+            word.setSpan(ForegroundColorSpan(Color.WHITE), 0, 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            word.setSpan(ForegroundColorSpan(MINT), 3, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text = word
             textSize = 25f
-            letterSpacing = 0.06f
+            letterSpacing = -0.035f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setTextColor(Color.WHITE)
         }
         top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         val homeButton = Button(this).apply {
@@ -480,8 +482,10 @@ class MainActivity : ComponentActivity() {
         }
         top.addView(menuButton, LinearLayout.LayoutParams(dp(82), dp(40)).apply { leftMargin = dp(8) })
 
+        val refresh = SwipeRefreshLayout(this)
+        root.addView(refresh, LinearLayout.LayoutParams(-1, 0, 1f))
         val scroll = ScrollView(this).apply { isFillViewport = true }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        refresh.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(22))
@@ -502,6 +506,7 @@ class MainActivity : ComponentActivity() {
             Triple("—", "A vencer", ORANGE),
             Triple("—", "Em dia", TEAL)
         )
+        val statValues = mutableListOf<TextView>()
         statItems.forEach { item ->
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -523,8 +528,31 @@ class MainActivity : ComponentActivity() {
                 gravity = Gravity.CENTER
             }
             tile.addView(dot)
-            addText(tile, item.first, 21f, INK, true, 0, 2, 0, 0).gravity = Gravity.CENTER
+            val statValue = addText(tile, item.first, 21f, INK, true, 0, 2, 0, 0)
+            statValue.gravity = Gravity.CENTER
+            statValues.add(statValue)
             addText(tile, item.second, 11f, MUTED, false, 0, 1, 0, 0).gravity = Gravity.CENTER
+        }
+        executor.execute {
+            try {
+                val data = SupabaseApi.getCollectorPortfolio(session ?: return@execute)
+                val installments = data.optJSONArray("installments") ?: org.json.JSONArray()
+                val overdue = (0 until installments.length()).count { i ->
+                    runCatching { LocalDate.parse(installments.getJSONObject(i).optString("due_date")).isBefore(LocalDate.now()) }.getOrDefault(false)
+                }
+                val upcoming = installments.length() - overdue
+                val contracts = data.optJSONArray("contracts") ?: org.json.JSONArray()
+                val onTime = (0 until contracts.length()).count { i ->
+                    contracts.getJSONObject(i).optString("status").lowercase() in listOf("active", "ativo", "em_dia", "em dia")
+                }
+                runOnUiThread {
+                    if (statValues.size == 3) {
+                        statValues[0].text = overdue.toString()
+                        statValues[1].text = upcoming.toString()
+                        statValues[2].text = onTime.toString()
+                    }
+                }
+            } catch (_: Exception) { }
         }
 
         val moduleTitle = addText(body, "ÁREAS DE TRABALHO", 11f, MUTED, true, 2, 8, 0, 8)
@@ -613,19 +641,28 @@ class MainActivity : ComponentActivity() {
         }
         homeButton.setOnClickListener { showHome() }
 
-        val refresh = SwipeRefreshLayout(this).apply {
-            setOnRefreshListener {
-                try { LocationTrackingService.syncPending(this@MainActivity) } catch (_: Exception) {}
-                postDelayed({ isRefreshing = false }, 900)
+        refresh.setOnRefreshListener {
+            try { LocationTrackingService.syncPending(this@MainActivity) } catch (_: Exception) {}
+            executor.execute {
+                try {
+                    val data = SupabaseApi.getCollectorPortfolio(session ?: return@execute)
+                    val installments = data.optJSONArray("installments") ?: org.json.JSONArray()
+                    val overdue = (0 until installments.length()).count { i ->
+                        runCatching { LocalDate.parse(installments.getJSONObject(i).optString("due_date")).isBefore(LocalDate.now()) }.getOrDefault(false)
+                    }
+                    val contracts = data.optJSONArray("contracts") ?: org.json.JSONArray()
+                    val onTime = (0 until contracts.length()).count { i -> contracts.getJSONObject(i).optString("status").lowercase() in listOf("active", "ativo", "em_dia", "em dia") }
+                    runOnUiThread {
+                        if (statValues.size == 3) {
+                            statValues[0].text = overdue.toString()
+                            statValues[1].text = (installments.length() - overdue).toString()
+                            statValues[2].text = onTime.toString()
+                        }
+                        refresh.isRefreshing = false
+                    }
+                } catch (_: Exception) { runOnUiThread { refresh.isRefreshing = false } }
             }
         }
-        // O gesto de atualizar permanece disponível sem envolver a tela de login.
-        refresh.addView(TextView(this).apply {
-            text = "Puxe para baixo para sincronizar"
-            gravity = Gravity.CENTER
-            setTextColor(MUTED)
-            textSize = 11f
-        })
     }
 
     private fun showModule(module: String) {
