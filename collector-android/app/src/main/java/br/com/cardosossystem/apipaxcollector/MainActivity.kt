@@ -845,6 +845,7 @@ class MainActivity : ComponentActivity() {
         val installments = data.optJSONArray("installments") ?: org.json.JSONArray()
         val esc: (String) -> String = { Html.escapeHtml(it) }
         val money = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(data.optDouble("total_amount"))
+        val companyName = company.optString("trade_name").ifBlank { company.optString("legal_name") }
         val method = when (data.optString("payment_method")) {
             "cash" -> "Dinheiro"; "pix" -> "Pix"; "debit" -> "Cartão de débito"; "credit" -> "Cartão de crédito"; "other" -> "Outro"; else -> data.optString("payment_method")
         }
@@ -856,7 +857,7 @@ class MainActivity : ComponentActivity() {
             "<section style='font:14px Arial;color:#122b3d;padding:22px;max-width:760px;margin:auto;page-break-after:always;border:1px dashed #8aa0aa'>" +
             "<h2 style='text-align:center;color:#0d334b'>APIPAX</h2><h3 style='text-align:center'>RECIBO DE PAGAMENTO</h3>" +
             "<p style='text-align:center;border:1px solid #148b82;padding:8px'><b>VIA ${via}</b></p>" +
-            "<p><b>Empresa:</b> ${esc(company.optString("trade_name", company.optString("legal_name")))}</p>" +
+            "<p><b>Empresa:</b> ${esc(companyName)}</p>" +
             "<p><b>Cliente:</b> ${esc(data.optString("customer_name"))} &nbsp; <b>Contrato:</b> ${esc(data.optString("contract_number"))}</p>" +
             "<p><b>Recibo:</b> ${esc(data.optString("receipt_number"))} &nbsp; <b>Data:</b> ${esc(data.optString("paid_at"))}</p>" +
             "<p><b>Forma de recebimento:</b> ${esc(method)}</p><table style='width:100%;border-collapse:collapse' border='1' cellpadding='7'><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th></tr>${lines}</table>" +
