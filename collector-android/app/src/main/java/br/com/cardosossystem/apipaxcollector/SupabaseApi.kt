@@ -222,7 +222,8 @@ object SupabaseApi {
         adhesionFee: Double,
         contractDate: String,
         firstDueDate: String,
-        paymentMethod: String
+        paymentMethod: String,
+        dependents: org.json.JSONArray
     ): JSONObject {
         require(session.role == "collector") { "Somente o cobrador pode formalizar contratos por este aplicativo." }
         val payload = JSONObject()
@@ -233,6 +234,7 @@ object SupabaseApi {
             .put("p_contract_date", contractDate)
             .put("p_first_due_date", firstDueDate)
             .put("p_payment_method", paymentMethod.ifBlank { JSONObject.NULL })
+            .put("p_dependents", dependents)
         val request = Request.Builder()
             .url("$BASE_URL/rest/v1/rpc/collector_create_contract")
             .header("apikey", PUBLISHABLE_KEY)
