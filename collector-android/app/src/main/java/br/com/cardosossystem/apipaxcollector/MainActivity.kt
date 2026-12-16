@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
     private var session: CollectorSession? = null
     private var currentScreen = Screen.LOGIN
 
-    private enum class Screen { LOGIN, WELCOME, CONSENT, HOME }
+    private enum class Screen { LOGIN, WELCOME, CONSENT, HOME, COLLECTIONS }
 
     // Mantém sessão e tela apenas durante recriações de configuração (ex.: rotação).
     // Diferente de salvar em disco/Bundle, este objeto não sobrevive ao encerramento do processo.
@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
                 Screen.WELCOME -> showWelcome()
                 Screen.CONSENT -> showConsent()
                 Screen.HOME -> if (session?.role == "seller") showSellerHome() else showHome()
+                Screen.COLLECTIONS -> showCollections()
             }
         } else {
             // Abertura real do aplicativo (inclusive após encerramento do processo):
@@ -563,7 +564,8 @@ class MainActivity : ComponentActivity() {
             addText(labels, item.first, 16f, if (index == 0) Color.WHITE else INK, true, 0, 0, 0, 2)
             addText(labels, item.second, 11f, if (index == 0) Color.rgb(211, 232, 237) else MUTED, false, 0, 0, 0, 0)
             button.setOnClickListener {
-                android.widget.Toast.makeText(this, "A área ${item.first} será aberta na próxima etapa de implementação.", android.widget.Toast.LENGTH_SHORT).show()
+                if (index == 0) showCollections()
+                else android.widget.Toast.makeText(this, "A área ${item.first} será conectada na próxima etapa.", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -619,6 +621,162 @@ class MainActivity : ComponentActivity() {
             setTextColor(MUTED)
             textSize = 11f
         })
+    }
+
+    private fun showCollections() {
+        currentScreen = Screen.COLLECTIONS
+        setupFrame()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        frame.addView(root, FrameLayout.LayoutParams(-1, -1))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setBackgroundColor(NAVY)
+        }
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(62)))
+        val back = Button(this).apply {
+            text = "‹"
+            textSize = 28f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(BLUE)
+        }
+        header.addView(back, LinearLayout.LayoutParams(dp(48), dp(44)))
+        addText(header, "Cobranças", 20f, Color.WHITE, true, 12, 0, 0, 0)
+        back.setOnClickListener { showHome() }
+
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(24))
+        }
+        scroll.addView(body)
+        addText(body, "CLIENTES DA SUA ROTA", 11f, TEAL, true, 0, 0, 0, 5)
+        addText(body, "Consulte mensalidades pendentes dos clientes atribuídos a você.", 13f, MUTED, false, 0, 0, 0, 12)
+        val search = input("Buscar por nome, bairro ou contrato", InputType.TYPE_CLASS_TEXT)
+        body.addView(search, fieldParams())
+        val status = addText(body, "Carregando clientes da sua rota...", 12f, MUTED, false, 0, 8, 0, 10)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(list, LinearLayout.LayoutParams(-1, -2))
+        val portfolio = org.json.JSONObject()
+        val customers = mutableListOf<org.json.JSONObject>()
+        val contractsByCustomer = mutableMapOf<String, org.json.JSONObject>()
+        val installmentsByContract = mutableMapOf<String, MutableList<org.json.JSONObject>>()
+        fun draw(filter: String = "") {
+            list.removeAllViews()
+            val query = filter.trim().lowercase()
+            val filtered = customers.filter { c ->
+                val contract = contractsByCustomer[c.optString("id")]
+                listOf(c.optString("full_name"), c.optString("neighborhood"), c.optString("city"), c.optString("contract_number"), contract?.optString("id") ?: "")
+                    .any { it.lowercase().contains(query) }
+            }
+            if (filtered.isEmpty()) {
+                addText(list, if (customers.isEmpty()) "Nenhum cliente foi atribuído à sua rota ainda." else "Nenhum cliente corresponde à busca.", 13f, MUTED, false, 0, 8, 0, 8)
+                return
+            }
+            filtered.forEach { customer ->
+                val contract = contractsByCustomer[customer.optString("id")]
+                val installments = contract?.let { installmentsByContract[it.optString("id")] } ?: emptyList()
+                val overdue = installments.count { runCatching { LocalDate.parse(it.optString("due_date")).isBefore(LocalDate.now()) }.getOrDefault(false) }
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(13), dp(14), dp(13))
+                    background = GradientDrawable().apply {
+                        setColor(Color.WHITE); cornerRadius = dp(13).toFloat(); setStroke(dp(1), LINE)
+                    }
+                    elevation = dp(1).toFloat()
+                    isClickable = true
+                    isFocusable = true
+                }
+                list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+                addText(card, customer.optString("full_name", "Cliente"), 16f, INK, true, 0, 0, 0, 4)
+                val address = listOf(customer.optString("neighborhood"), customer.optString("city")).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+                addText(card, address.ifBlank { "Endereço não informado" }, 12f, MUTED, false, 0, 0, 0, 8)
+                val amount = installments.sumOf { it.optDouble("amount", 0.0) }
+                addText(card, "${installments.size} mensalidade(s) pendente(s) · ${overdue} em atraso", 12f, if (overdue > 0) RED else TEAL, true, 0, 0, 0, 3)
+                addText(card, "Total pendente: " + java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(amount), 13f, INK, true, 0, 0, 0, 0)
+                card.setOnClickListener { showCollectionDetail(customer, contract, installments) }
+            }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { draw(s?.toString().orEmpty()) }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        val refresh = secondaryButton("Atualizar clientes")
+        body.addView(refresh, buttonParams(48))
+        refresh.setOnClickListener { loadPortfolio() }
+        fun loadPortfolio() {
+            val current = session
+            if (current == null) { status.text = "Sessão expirada. Entre novamente."; return }
+            refresh.isEnabled = false
+            status.text = "Atualizando rota e mensalidades..."
+            executor.execute {
+                try {
+                    val data = SupabaseApi.getCollectorPortfolio(current)
+                    runOnUiThread {
+                        customers.clear(); contractsByCustomer.clear(); installmentsByContract.clear()
+                        val customerRows = data.getJSONArray("customers")
+                        for (i in 0 until customerRows.length()) customers.add(customerRows.getJSONObject(i))
+                        val contractRows = data.getJSONArray("contracts")
+                        for (i in 0 until contractRows.length()) {
+                            val c = contractRows.getJSONObject(i)
+                            val customerId = c.optString("customer_id")
+                            if (!contractsByCustomer.containsKey(customerId)) contractsByCustomer[customerId] = c
+                        }
+                        val installmentRows = data.getJSONArray("installments")
+                        for (i in 0 until installmentRows.length()) {
+                            val inst = installmentRows.getJSONObject(i)
+                            installmentsByContract.getOrPut(inst.optString("contract_id")) { mutableListOf() }.add(inst)
+                        }
+                        status.text = "${customers.size} cliente(s) encontrados na sua rota."
+                        draw(search.text.toString())
+                        refresh.isEnabled = true
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { status.text = e.message ?: "Não foi possível carregar sua rota."; refresh.isEnabled = true }
+                }
+            }
+        }
+        loadPortfolio()
+    }
+
+    private fun showCollectionDetail(customer: org.json.JSONObject, contract: org.json.JSONObject?, installments: List<org.json.JSONObject>) {
+        currentScreen = Screen.COLLECTIONS
+        setupFrame()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        frame.addView(root, FrameLayout.LayoutParams(-1, -1))
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(8)); setBackgroundColor(NAVY) }
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(62)))
+        val back = Button(this).apply { text = "‹"; textSize = 28f; isAllCaps = false; setTextColor(Color.WHITE); backgroundTintList = android.content.res.ColorStateList.valueOf(BLUE) }
+        header.addView(back, LinearLayout.LayoutParams(dp(48), dp(44)))
+        addText(header, "Detalhes da cobrança", 18f, Color.WHITE, true, 10, 0, 0, 0)
+        back.setOnClickListener { showCollections() }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(24)) }
+        scroll.addView(body)
+        addText(body, customer.optString("full_name"), 21f, INK, true, 0, 0, 0, 5)
+        addText(body, listOf(customer.optString("phone"), customer.optString("address_line"), customer.optString("address_number"), customer.optString("neighborhood"), customer.optString("city")).filter { it.isNotBlank() }.joinToString(" · "), 12f, MUTED, false, 0, 0, 0, 14)
+        addText(body, "CONTRATO E MENSALIDADES", 11f, TEAL, true, 0, 8, 0, 8)
+        if (contract == null) addText(body, "Nenhum contrato localizado para este cliente.", 13f, MUTED, false, 0, 0, 0, 8)
+        else {
+            addText(body, "Plano: ${contract.optString("plan_code")} · Situação: ${contract.optString("status")}", 13f, INK, true, 0, 0, 0, 4)
+            if (installments.isEmpty()) addText(body, "Não há mensalidades pendentes neste contrato.", 13f, TEAL, false, 0, 0, 0, 8)
+            installments.forEach { inst ->
+                val due = inst.optString("due_date")
+                val late = runCatching { LocalDate.parse(due).isBefore(LocalDate.now()) }.getOrDefault(false)
+                val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(13), dp(12), dp(13), dp(12)); background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(11).toFloat(); setStroke(dp(1), LINE) } }
+                body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                addText(row, "Mensalidade ${inst.optInt("installment_number")}", 14f, INK, true, 0, 0, 0, 3)
+                addText(row, "Vencimento: ${due} · ${if (late) "EM ATRASO" else "PENDENTE"}", 12f, if (late) RED else MUTED, true, 0, 0, 0, 3)
+                addText(row, java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(inst.optDouble("amount")), 14f, INK, true, 0, 0, 0, 0)
+            }
+        }
+        val info = addText(body, "O registro de recebimentos será habilitado com validação de autorização do cobrador e emissão do recibo.", 12f, MUTED, false, 0, 12, 0, 0)
+        info.setLineSpacing(dp(3).toFloat(), 1f)
     }
 
     // Cada etapa ocupa a tela inteira. O conteúdo fica centralizado e só permite
