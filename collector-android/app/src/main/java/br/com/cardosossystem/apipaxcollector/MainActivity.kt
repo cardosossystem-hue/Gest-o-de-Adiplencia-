@@ -781,5 +781,7 @@ class MainActivity : ComponentActivity() {
         private val MUTED = Color.rgb(113, 129, 141)
         private val BG = Color.rgb(241, 246, 247)
         private val LINE = Color.rgb(220, 231, 235)
+        private val RED = Color.rgb(220, 72, 72)
+        private val ORANGE = Color.rgb(224, 151, 43)
     }
 }
