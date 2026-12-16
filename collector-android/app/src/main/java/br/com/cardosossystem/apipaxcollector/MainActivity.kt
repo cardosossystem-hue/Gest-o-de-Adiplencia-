@@ -643,7 +643,14 @@ class MainActivity : ComponentActivity() {
             backgroundTintList = android.content.res.ColorStateList.valueOf(BLUE)
         }
         header.addView(back, LinearLayout.LayoutParams(dp(48), dp(44)))
-        addText(header, "Cobranças", 20f, Color.WHITE, true, 12, 0, 0, 0)
+        val headerTitle = TextView(this).apply {
+            text = "Cobranças"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setPadding(dp(12), 0, 0, 0)
+        }
+        header.addView(headerTitle, LinearLayout.LayoutParams(0, -2, 1f))
         back.setOnClickListener { showHome() }
 
         val scroll = ScrollView(this).apply { isFillViewport = true }
@@ -705,38 +712,42 @@ class MainActivity : ComponentActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { draw(s?.toString().orEmpty()) }
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
+        var loadPortfolio: () -> Unit = {}
         val refresh = secondaryButton("Atualizar clientes")
         body.addView(refresh, buttonParams(48))
         refresh.setOnClickListener { loadPortfolio() }
-        fun loadPortfolio() {
+        loadPortfolio = {
             val current = session
-            if (current == null) { status.text = "Sessão expirada. Entre novamente."; return }
-            refresh.isEnabled = false
-            status.text = "Atualizando rota e mensalidades..."
-            executor.execute {
-                try {
-                    val data = SupabaseApi.getCollectorPortfolio(current)
-                    runOnUiThread {
-                        customers.clear(); contractsByCustomer.clear(); installmentsByContract.clear()
-                        val customerRows = data.getJSONArray("customers")
-                        for (i in 0 until customerRows.length()) customers.add(customerRows.getJSONObject(i))
-                        val contractRows = data.getJSONArray("contracts")
-                        for (i in 0 until contractRows.length()) {
-                            val c = contractRows.getJSONObject(i)
-                            val customerId = c.optString("customer_id")
-                            if (!contractsByCustomer.containsKey(customerId)) contractsByCustomer[customerId] = c
+            if (current == null) {
+                status.text = "Sessão expirada. Entre novamente."
+            } else {
+                refresh.isEnabled = false
+                status.text = "Atualizando rota e mensalidades..."
+                executor.execute {
+                    try {
+                        val data = SupabaseApi.getCollectorPortfolio(current)
+                        runOnUiThread {
+                            customers.clear(); contractsByCustomer.clear(); installmentsByContract.clear()
+                            val customerRows = data.getJSONArray("customers")
+                            for (i in 0 until customerRows.length()) customers.add(customerRows.getJSONObject(i))
+                            val contractRows = data.getJSONArray("contracts")
+                            for (i in 0 until contractRows.length()) {
+                                val c = contractRows.getJSONObject(i)
+                                val customerId = c.optString("customer_id")
+                                if (!contractsByCustomer.containsKey(customerId)) contractsByCustomer[customerId] = c
+                            }
+                            val installmentRows = data.getJSONArray("installments")
+                            for (i in 0 until installmentRows.length()) {
+                                val inst = installmentRows.getJSONObject(i)
+                                installmentsByContract.getOrPut(inst.optString("contract_id")) { mutableListOf() }.add(inst)
+                            }
+                            status.text = "${customers.size} cliente(s) encontrados na sua rota."
+                            draw(search.text.toString())
+                            refresh.isEnabled = true
                         }
-                        val installmentRows = data.getJSONArray("installments")
-                        for (i in 0 until installmentRows.length()) {
-                            val inst = installmentRows.getJSONObject(i)
-                            installmentsByContract.getOrPut(inst.optString("contract_id")) { mutableListOf() }.add(inst)
-                        }
-                        status.text = "${customers.size} cliente(s) encontrados na sua rota."
-                        draw(search.text.toString())
-                        refresh.isEnabled = true
+                    } catch (e: Exception) {
+                        runOnUiThread { status.text = e.message ?: "Não foi possível carregar sua rota."; refresh.isEnabled = true }
                     }
-                } catch (e: Exception) {
-                    runOnUiThread { status.text = e.message ?: "Não foi possível carregar sua rota."; refresh.isEnabled = true }
                 }
             }
         }
@@ -752,7 +763,14 @@ class MainActivity : ComponentActivity() {
         root.addView(header, LinearLayout.LayoutParams(-1, dp(62)))
         val back = Button(this).apply { text = "‹"; textSize = 28f; isAllCaps = false; setTextColor(Color.WHITE); backgroundTintList = android.content.res.ColorStateList.valueOf(BLUE) }
         header.addView(back, LinearLayout.LayoutParams(dp(48), dp(44)))
-        addText(header, "Detalhes da cobrança", 18f, Color.WHITE, true, 10, 0, 0, 0)
+        val headerTitle = TextView(this).apply {
+            text = "Detalhes da cobrança"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setPadding(dp(10), 0, 0, 0)
+        }
+        header.addView(headerTitle, LinearLayout.LayoutParams(0, -2, 1f))
         back.setOnClickListener { showCollections() }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
