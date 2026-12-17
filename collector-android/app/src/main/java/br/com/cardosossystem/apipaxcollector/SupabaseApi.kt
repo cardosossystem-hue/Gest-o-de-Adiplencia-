@@ -141,6 +141,38 @@ object SupabaseApi {
         }
     }
 
+    fun getCollectorCashEntries(session: CollectorSession): JSONArray {
+        val request = Request.Builder()
+            .url("$BASE_URL/rest/v1/collector_cash_entries?select=id,entry_type,description,amount,notes,created_at&organization_id=eq.${session.organizationId}&collector_user_id=eq.${session.userId}&order=created_at.desc&limit=1000")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .get().build()
+        return executeArray(request)
+    }
+
+    fun createCollectorExpense(session: CollectorSession, description: String, amount: Double, notes: String? = null): JSONObject {
+        require(session.role == "collector") { "Somente o cobrador pode lançar despesas." }
+        require(description.trim().length in 2..180) { "Informe uma descrição válida." }
+        require(amount > 0.0) { "Informe um valor maior que zero." }
+        val payload = JSONObject()
+            .put("organization_id", session.organizationId)
+            .put("collector_user_id", session.userId)
+            .put("entry_type", "expense")
+            .put("description", description.trim())
+            .put("amount", amount)
+            .put("notes", notes?.trim()?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+        val request = Request.Builder()
+            .url("$BASE_URL/rest/v1/collector_cash_entries")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .header("Prefer", "return=representation")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        val rows = executeArray(request)
+        if (rows.length() == 0) throw IllegalStateException("A despesa não foi registrada.")
+        return rows.getJSONObject(0)
+    }
+
     fun getCollectorReceipts(session: CollectorSession): JSONArray {
         val request = Request.Builder()
             .url("$BASE_URL/rest/v1/payment_receipts?select=*&organization_id=eq.${session.organizationId}&received_by=eq.${session.userId}&order=paid_at.asc&limit=1000")
