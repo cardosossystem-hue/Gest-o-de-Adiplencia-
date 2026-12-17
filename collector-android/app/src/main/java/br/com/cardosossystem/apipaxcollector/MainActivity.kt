@@ -23,6 +23,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Spinner
+import android.widget.Switch
 import android.widget.ArrayAdapter
 import android.print.PrintManager
 import android.webkit.WebView
@@ -86,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 Screen.CONSENT -> showConsent()
                 Screen.HOME -> if (session?.role == "seller") showSellerHome() else showHome()
                 Screen.COLLECTIONS -> showCollections()
-                Screen.MODULE -> showModule(retained.module)
+                Screen.MODULE -> if (retained.module == "Configurações") showPrinterSettings() else showModule(retained.module)
             }
         } else {
             // Abertura real do aplicativo (inclusive após encerramento do processo):
