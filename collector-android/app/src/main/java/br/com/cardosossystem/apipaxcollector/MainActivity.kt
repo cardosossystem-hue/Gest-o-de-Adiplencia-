@@ -1098,6 +1098,8 @@ class MainActivity : ComponentActivity() {
         val refresh = secondaryButton("ATUALIZAR DADOS")
         val closeCashButton = if (module == "Meu caixa") primaryButton("FECHAR CAIXA E CONFERIR JORNADA") else null
         if (closeCashButton != null) body.addView(closeCashButton, buttonParams(52))
+        val expenseButton = if (module == "Meu caixa") secondaryButton("＋ REGISTRAR DESPESA") else null
+        if (expenseButton != null) body.addView(expenseButton, buttonParams(48))
         fun addCard(title: String, detail: String, color: Int = INK, action: (() -> Unit)? = null) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1115,6 +1117,7 @@ class MainActivity : ComponentActivity() {
         val customers = mutableMapOf<String, org.json.JSONObject>()
         val receipts = mutableListOf<org.json.JSONObject>()
         val cashClosings = mutableListOf<org.json.JSONObject>()
+        val cashEntries = mutableListOf<org.json.JSONObject>()
         var cashOpenedAt = LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString()
         val brMoney = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR"))
         val isReceiptInOpenPeriod: (org.json.JSONObject) -> Boolean = { receipt ->
@@ -1267,6 +1270,10 @@ class MainActivity : ComponentActivity() {
                         addCard("CARTÃO DE CRÉDITO", brMoney.format(credit), TEAL)
                         addCard("OUTROS", brMoney.format(other), MUTED)
                         addCard("CONFERÊNCIA", "O total considera somente recibos registrados para sua conta após o último fechamento.")
+                        val expenses = cashEntries.filter { it.optString("entry_type") == "expense" }
+                        val expenseTotal = expenses.sumOf { it.optDouble("amount") }
+                        addCard("DESPESAS DA JORNADA", "${expenses.size} lançamento(s) · ${brMoney.format(expenseTotal)}", if (expenseTotal > 0) RED else MUTED)
+                        expenses.forEach { entry -> addCard(entry.optString("description"), "${brMoney.format(entry.optDouble("amount"))} · ${entry.optString("created_at").take(16).replace("T", " ")}", RED) }
                         if (cashClosings.isNotEmpty()) {
                             val last = cashClosings.first()
                             val declaredText = if (last.isNull("declared_cash_amount")) "Não informado" else brMoney.format(last.optDouble("declared_cash_amount"))
@@ -1306,11 +1313,14 @@ class MainActivity : ComponentActivity() {
                         if (module == "Recibos diversos" || module == "Meu caixa") {
                             val rows = SupabaseApi.getCollectorReceipts(current)
                             val closures = if (module == "Meu caixa") SupabaseApi.getCollectorCashClosings(current) else org.json.JSONArray()
+                            val entries = if (module == "Meu caixa") SupabaseApi.getCollectorCashEntries(current) else org.json.JSONArray()
                             runOnUiThread {
                                 receipts.clear()
                                 for (i in 0 until rows.length()) receipts.add(rows.getJSONObject(i))
                                 cashClosings.clear()
                                 for (i in 0 until closures.length()) cashClosings.add(closures.getJSONObject(i))
+                                cashEntries.clear()
+                                for (i in 0 until entries.length()) cashEntries.add(entries.getJSONObject(i))
                                 if (module == "Meu caixa") {
                                     cashOpenedAt = cashClosings.firstOrNull()?.optString("closed_at")?.takeIf { it.isNotBlank() }
                                         ?: LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString()
@@ -1338,6 +1348,31 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+        expenseButton?.setOnClickListener {
+            val current = session
+            if (current == null || current.role != "collector") { status.text = "Somente o cobrador autenticado pode registrar despesas."; return@setOnClickListener }
+            val description = EditText(this).apply { hint = "Descrição da despesa"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
+            val amount = EditText(this).apply { hint = "Valor (R$)"; inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
+            val notes = EditText(this).apply { hint = "Observações (opcional)"; minLines = 2; maxLines = 3 }
+            val fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0); addView(description, LinearLayout.LayoutParams(-1, dp(52))); addView(amount, LinearLayout.LayoutParams(-1, dp(52))); addView(notes, LinearLayout.LayoutParams(-1, dp(82))) }
+            val dialog = android.app.AlertDialog.Builder(this).setTitle("Registrar despesa").setView(fields).setNegativeButton("Cancelar", null).setPositiveButton("Salvar despesa", null).create()
+            dialog.setOnShowListener {
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val raw = amount.text.toString().trim().replace(".", "").replace(",", ".")
+                    val value = raw.toDoubleOrNull()
+                    if (description.text.toString().trim().length < 2 || value == null || value <= 0) { status.text = "Informe a descrição e um valor válido maior que zero."; return@setOnClickListener }
+                    expenseButton.isEnabled = false
+                    status.text = "Registrando despesa..."
+                    executor.execute {
+                        try {
+                            val saved = SupabaseApi.createCollectorExpense(current, description.text.toString(), value, notes.text.toString())
+                            runOnUiThread { cashEntries.add(0, saved); status.text = "Despesa registrada com sucesso."; draw(search?.text?.toString().orEmpty()); expenseButton.isEnabled = true; dialog.dismiss() }
+                        } catch (e: Exception) { runOnUiThread { status.text = e.message ?: "Não foi possível registrar a despesa."; expenseButton.isEnabled = true } }
+                    }
+                }
+            }
+            dialog.show()
         }
         closeCashButton?.setOnClickListener {
             val current = session
