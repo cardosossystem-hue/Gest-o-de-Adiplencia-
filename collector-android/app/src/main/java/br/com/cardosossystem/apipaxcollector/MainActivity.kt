@@ -1452,7 +1452,7 @@ class MainActivity : ComponentActivity() {
             quickActions.addView(button, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                 leftMargin = dp(3); rightMargin = dp(3)
             })
-            button.setOnClickListener(action)
+            button.setOnClickListener { action() }
         }
         val phoneDigits = customer.optString("phone").filter { it.isDigit() }
         quickAction("Ligar") {
