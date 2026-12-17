@@ -663,6 +663,39 @@ document.addEventListener('click',async e=>{
   const c=db.clients.find(x=>x.id===m.dataset.manage);if(!c)return;
   const openContract=()=>modal('Contrato nº '+c.num,`<p><b>${c.name}</b> · ${c.plan} · ${pill(c.status)}</p><button class="primary" data-open-batch="${c.id}">Abrir baixa de mensalidades</button><p class="hint">Parcelas em atraso: ${due(c)}. A suspensão automática considera três mensalidades vencidas.</p><div class="row" style="margin:12px 0"><label class="field" style="min-width:180px">Data do recebimento<input id="paymentDate" type="date" value="${new Date().toISOString().slice(0,10)}"></label><label class="field" style="min-width:180px">Forma de pagamento<select id="paymentMethod"><option value="office">Escritório</option><option value="cash">Dinheiro</option><option value="pix">Pix</option><option value="debit">Cartão de débito</option><option value="credit">Cartão de crédito</option><option value="carnet_pix">Carnê / Pix</option><option value="collector">Cobrador</option></select></label></div><div class="tablewrap"><table><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th>Ação</th></tr></thead><tbody>${(c.installments||[]).map(i=>`<tr><td>${i.n}</td><td>${i.due}</td><td>R$ ${Number(i.amount).toFixed(2)}</td><td>${i.paid?'Paga':(date(i.due)<new Date(new Date().toDateString())?'Vencida':'Pendente')}</td><td>${i.paid?'—':'Em aberto · usar Baixa de Mensalidades'}</td></tr>`).join('')||'<tr><td colspan="5">Nenhuma parcela encontrada.</td></tr>'}</tbody></table></div><label class="field" style="margin-top:14px">Motivo do cancelamento<input id="reason" placeholder="Preencha somente se for cancelar"></label><div class="row" style="margin-top:12px"><button class="danger" id="cancel">Cancelar contrato</button><button class="ok" id="reactivate">Reativar contrato</button></div>${(['admin','manager'].includes(tenantRole)&&c.status!=='Cancelado'?'<label class="field" style="margin-top:14px">Negociação autorizada pelo escritório<textarea id="negotiationTerms" rows="3" placeholder="Registre os termos e o prazo acordado"></textarea></label><button class="primary" id="authorizeNegotiation" style="margin-top:8px">Registrar / autorizar negociação</button>':'')}`);
   openContract();
+  if(c.contractId && ['admin','manager'].includes(tenantRole)){
+   (async()=>{
+    const {data:requests,error}=await supabase.from('collector_contract_requests').select('*').eq('contract_id',c.contractId).order('created_at',{ascending:false}).limit(30);
+    if(error){$('#mbody').insertAdjacentHTML('beforeend','<p class="hint">Não foi possível carregar as solicitações do cobrador: '+escapeHtml(error.message)+'</p>');return;}
+    const pending=(requests||[]).filter(r=>r.status==='pending');
+    const panel=document.createElement('section');panel.className='panel';panel.style.marginTop='14px';
+    panel.innerHTML='<b>Solicitações do cobrador</b><p class="hint">Analise e autorize ou recuse negociações e cancelamentos enviados pelo aplicativo.</p>'+
+      ((requests||[]).length?(requests||[]).map(r=>{
+       const detail=r.details||{};
+       const kind=r.request_type==='negotiation'?'Negociação':'Cancelamento';
+       const state=r.status==='pending'?'Pendente':r.status==='approved'?'Autorizada':'Recusada';
+       return '<div style="border:1px solid #dce7eb;border-radius:9px;padding:12px;margin-top:9px"><div class="row between"><b>'+kind+'</b><span class="pill '+(r.status==='pending'?'amber':r.status==='approved'?'green':'red')+'">'+state+'</span></div>'+
+        '<p class="hint">Solicitado em '+new Date(r.created_at).toLocaleString('pt-BR')+'</p><p><b>Motivo:</b> '+escapeHtml(r.reason)+'</p>'+
+        (r.request_type==='negotiation'?'<p><b>Condições propostas:</b><br>'+escapeHtml(detail.terms||'—')+'</p>':'')+
+        (r.review_notes?'<p><b>Observação do escritório:</b> '+escapeHtml(r.review_notes)+'</p>':'')+
+        (r.status==='pending'?'<label class="field">Observação da análise<textarea rows="2" id="review-note-'+r.id+'"></textarea></label><div class="row" style="margin-top:8px"><button class="ok" data-review="approved" data-id="'+r.id+'">Autorizar</button><button class="danger" data-review="rejected" data-id="'+r.id+'">Recusar</button></div>':'')+
+       '</div>';
+      }).join(''):'<p class="hint">Nenhuma solicitação enviada para este contrato.</p>');
+    $('#mbody').appendChild(panel);
+    panel.querySelectorAll('[data-review]').forEach(btn=>btn.addEventListener('click',async()=>{
+      const decision=btn.dataset.review,id=btn.dataset.id;
+      const note=panel.querySelector('#review-note-'+id)?.value.trim()||'';
+      if(!confirm(decision==='approved'?'Confirma a autorização? A decisão será aplicada ao contrato.':'Confirma a recusa desta solicitação?'))return;
+      btn.disabled=true;btn.textContent='Salvando...';
+      try{
+       const {error:reviewError}=await supabase.rpc('review_collector_contract_request',{p_request_id:id,p_decision:decision,p_review_notes:note||null});
+       if(reviewError)throw reviewError;
+       await loadTenantData();$('#modal').classList.add('hidden');render();
+       alert(decision==='approved'?'Solicitação autorizada e aplicada.':'Solicitação recusada e registrada.');
+      }catch(err){alert(err.message||'Não foi possível registrar a decisão.');btn.disabled=false;btn.textContent=decision==='approved'?'Autorizar':'Recusar';}
+    }));
+   })();
+  }
   if(c.contractId)(async()=>{const {data:events,error}=await supabase.from('contract_holder_history').select('*').eq('contract_id',c.contractId).order('changed_at',{ascending:false});if(error||!events?.length)return;const names=new Map(db.clients.map(x=>[x.id,x.name]));$('#mbody').insertAdjacentHTML('beforeend','<div class="panel"><b>Histórico de titularidade</b><div class="hint">'+events.map(h=>escapeHtml(names.get(h.previous_customer_id)||'Titular anterior')+' → '+escapeHtml(names.get(h.new_customer_id)||'Novo titular')+' · '+new Date(h.changed_at).toLocaleString('pt-BR')+' · contrato nº '+escapeHtml(String(h.previous_contract_number||c.num))).join('</div><div class="hint" style="margin-top:8px">')+'</div></div>')})();
   if(c.deceasedAt&&c.deceasedOrderId&&['admin','manager'].includes(tenantRole)){
    const eligible=(c.dependents||[]).filter(d=>!d.deceasedAt&&!d.convertedAt);
