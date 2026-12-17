@@ -215,6 +215,30 @@ object SupabaseApi {
     }
 
 
+    fun submitContractRequest(
+        session: CollectorSession,
+        contractId: String,
+        requestType: String,
+        reason: String,
+        details: JSONObject = JSONObject()
+    ): String {
+        require(requestType in listOf("negotiation", "cancellation"))
+        require(reason.trim().length >= 8) { "Informe um motivo com pelo menos 8 caracteres." }
+        val payload = JSONObject()
+            .put("p_contract_id", contractId)
+            .put("p_request_type", requestType)
+            .put("p_reason", reason.trim())
+            .put("p_details", details)
+        val request = Request.Builder()
+            .url("$"+"BASE_URL/rest/v1/rpc/submit_collector_contract_request")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer $"+"{session.accessToken}")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        val result = execute(request)
+        return result.optString("submit_collector_contract_request").ifBlank { result.optString("id") }
+    }
+
     fun createCollectorContract(
         session: CollectorSession,
         customerData: JSONObject,
