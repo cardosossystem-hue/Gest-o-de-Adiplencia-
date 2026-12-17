@@ -1436,7 +1436,54 @@ class MainActivity : ComponentActivity() {
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(24)) }
         scroll.addView(body)
         addText(body, customer.optString("full_name"), 21f, INK, true, 0, 0, 0, 5)
-        addText(body, listOf(customer.optString("phone"), customer.optString("address_line"), customer.optString("address_number"), customer.optString("neighborhood"), customer.optString("city")).filter { it.isNotBlank() }.joinToString(" · "), 12f, MUTED, false, 0, 0, 0, 14)
+        val customerAddress = listOf(customer.optString("address_line"), customer.optString("address_number"), customer.optString("neighborhood"), customer.optString("city"), customer.optString("state"))
+            .filter { it.isNotBlank() }.joinToString(", ")
+        addText(body, listOf(customer.optString("phone"), customerAddress).filter { it.isNotBlank() }.joinToString(" · "), 12f, MUTED, false, 0, 0, 0, 10)
+
+        // Ações rápidas do associado inspiradas no modelo de referência.
+        // Usam os dados reais do cadastro e não solicitam permissões de contatos/localização.
+        val quickActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        body.addView(quickActions, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(12) })
+        fun quickAction(label: String, action: () -> Unit) {
+            val button = secondaryButton(label)
+            quickActions.addView(button, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                leftMargin = dp(3); rightMargin = dp(3)
+            })
+            button.setOnClickListener(action)
+        }
+        val phoneDigits = customer.optString("phone").filter { it.isDigit() }
+        quickAction("Ligar") {
+            if (phoneDigits.isBlank()) android.widget.Toast.makeText(this, "Telefone não cadastrado.", android.widget.Toast.LENGTH_SHORT).show()
+            else runCatching {
+                startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$phoneDigits")))
+            }.onFailure {
+                android.widget.Toast.makeText(this, "Não foi possível abrir o discador.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        quickAction("WhatsApp") {
+            if (phoneDigits.length < 10) android.widget.Toast.makeText(this, "Telefone/WhatsApp não cadastrado corretamente.", android.widget.Toast.LENGTH_SHORT).show()
+            else {
+                val whatsappNumber = if (phoneDigits.startsWith("55")) phoneDigits else "55$phoneDigits"
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/$whatsappNumber")))
+                }.onFailure {
+                    android.widget.Toast.makeText(this, "Não foi possível abrir o WhatsApp.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        quickAction("Localização") {
+            if (customerAddress.isBlank()) android.widget.Toast.makeText(this, "Endereço não cadastrado.", android.widget.Toast.LENGTH_SHORT).show()
+            else runCatching {
+                val query = android.net.Uri.encode(customerAddress)
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=$query")))
+            }.onFailure {
+                android.widget.Toast.makeText(this, "Não foi possível abrir o mapa.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+
         addText(body, "CONTRATO E MENSALIDADES", 11f, TEAL, true, 0, 8, 0, 8)
         if (contract == null) addText(body, "Nenhum contrato localizado para este cliente.", 13f, MUTED, false, 0, 0, 0, 8)
         else {
