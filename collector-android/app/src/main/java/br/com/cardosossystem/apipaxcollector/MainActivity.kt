@@ -1410,11 +1410,11 @@ class MainActivity : ComponentActivity() {
                 "SEGUNDA VIA DE RECIBO".centerThermal(width),
                 "-".repeat(width),
                 "Empresa: $companyName".take(width),
-                "Cliente: \${data.optString("customer_name")}".take(width),
-                "Recibo: \${data.optString("receipt_number")}".take(width),
+                "Cliente: ${data.optString("customer_name")}".take(width),
+                "Recibo: ${data.optString("receipt_number")}".take(width),
                 "Valor: $amount".take(width),
-                "Pagamento: \${data.optString("payment_method")}".take(width),
-                "Data: \${data.optString("paid_at")}".take(width),
+                "Pagamento: ${data.optString("payment_method")}".take(width),
+                "Data: ${data.optString("paid_at")}".take(width),
                 "-".repeat(width),
                 "Segunda via de comprovante".take(width),
                 "ja registrado no APIPAX.".take(width),
@@ -1456,15 +1456,15 @@ class MainActivity : ComponentActivity() {
         val amount = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(data.optDouble("total_amount"))
         val html = "<html><body style='font-family:Arial;color:#122b3d;padding:24px'>" +
             "<h2 style='text-align:center;color:#0d334b'>APIPAX</h2><h3 style='text-align:center'>SEGUNDA VIA DE RECIBO</h3>" +
-            "<p><b>Empresa:</b> \${esc(companyName)}</p><p><b>Cliente:</b> \${esc(data.optString("customer_name"))}</p>" +
-            "<p><b>Recibo:</b> \${esc(data.optString("receipt_number"))}</p><p><b>Valor:</b> $amount</p>" +
-            "<p><b>Pagamento:</b> \${esc(data.optString("payment_method"))}</p><p><b>Data:</b> \${esc(data.optString("paid_at"))}</p>" +
+            "<p><b>Empresa:</b> ${esc(companyName)}</p><p><b>Cliente:</b> ${esc(data.optString("customer_name"))}</p>" +
+            "<p><b>Recibo:</b> ${esc(data.optString("receipt_number"))}</p><p><b>Valor:</b> $amount</p>" +
+            "<p><b>Pagamento:</b> ${esc(data.optString("payment_method"))}</p><p><b>Data:</b> ${esc(data.optString("paid_at"))}</p>" +
             "<p>Segunda via de comprovante já registrado no APIPAX.</p></body></html>"
         val web = WebView(this)
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 val manager = getSystemService(PRINT_SERVICE) as PrintManager
-                manager.print("APIPAX-Recibo-\${data.optString("receipt_number")}", view.createPrintDocumentAdapter("APIPAX-Recibo"), android.print.PrintAttributes.Builder().build())
+                manager.print("APIPAX-Recibo-${data.optString("receipt_number")}", view.createPrintDocumentAdapter("APIPAX-Recibo"), android.print.PrintAttributes.Builder().build())
                 frame.removeView(view)
             }
         }
