@@ -1754,6 +1754,84 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun printCollectionReceipt(data: org.json.JSONObject) {
+        val prefs = getSharedPreferences("apipax_printer", MODE_PRIVATE)
+        val address = prefs.getString("printer_address", null)
+        if (address.isNullOrBlank()) {
+            printCollectionReceiptSystem(data)
+            return
+        }
+        val copies = prefs.getInt("copies", 1).coerceIn(1, 3)
+        val width = prefs.getInt("width", 32).coerceIn(32, 48)
+        val charset = if (prefs.getBoolean("accents", true)) Charsets.UTF_8 else java.nio.charset.Charset.forName("CP437")
+        val company = data.optJSONObject("company") ?: org.json.JSONObject()
+        val installments = data.optJSONArray("installments") ?: org.json.JSONArray()
+        val money = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR"))
+        fun fit(value: String): String = value.replace("\r", " ").replace("\n", " ").take(width)
+        fun row(label: String, value: String): String {
+            val left = fit(label)
+            val right = fit(value)
+            val room = (width - left.length - right.length).coerceAtLeast(1)
+            return left + " ".repeat(room) + right
+        }
+        val companyName = company.optString("trade_name").ifBlank { company.optString("legal_name", session?.companyName ?: "APIPAX") }
+        val method = when (data.optString("payment_method").lowercase()) {
+            "cash" -> "Dinheiro"; "pix" -> "Pix"; "debit" -> "Cartao debito"; "credit" -> "Cartao credito"; "other" -> "Outro"
+            "carne" -> "Carne"; "escritorio" -> "Escritorio"; "cobrador" -> "Cobrador"; else -> data.optString("payment_method")
+        }
+        val divider = "-".repeat(width)
+        val receipt = buildString {
+            if (prefs.getBoolean("logo", true)) append("APIPAX".centerThermal(width)).append("\n")
+            append("RECIBO DE PAGAMENTO".centerThermal(width)).append("\n")
+            append(divider).append("\n")
+            append(fit("Empresa: $companyName")).append("\n")
+            append(fit("Cliente: " + data.optString("customer_name"))).append("\n")
+            append(fit("Contrato: " + data.optString("contract_number"))).append("\n")
+            append(fit("Recibo: " + data.optString("receipt_number"))).append("\n")
+            append(fit("Data: " + data.optString("paid_at"))).append("\n")
+            append(fit("Forma: $method")).append("\n")
+            append(divider).append("\n")
+            for (i in 0 until installments.length()) {
+                val item = installments.optJSONObject(i) ?: continue
+                append(fit("Mensalidade " + item.optInt("number"))).append("\n")
+                append(row("Venc. " + item.optString("due_date"), money.format(item.optDouble("amount")))).append("\n")
+            }
+            append(divider).append("\n")
+            append(row("TOTAL RECEBIDO", money.format(data.optDouble("total_amount")))).append("\n")
+            append("\nDocumento emitido pelo sistema APIPAX.\n")
+            append("Guarde este comprovante.\n")
+            append("\n\n")
+        }
+        executor.execute {
+            try {
+                val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter
+                    ?: throw IllegalStateException("Bluetooth indisponivel.")
+                if (!adapter.isEnabled) throw IllegalStateException("Ative o Bluetooth do aparelho.")
+                val device = adapter.getRemoteDevice(address)
+                val socket = device.createRfcommSocketToServiceRecord(java.util.UUID.fromString("00001101-0000-1000-8000-00805F9B34FB"))
+                adapter.cancelDiscovery()
+                socket.connect()
+                val out = socket.outputStream
+                out.write(byteArrayOf(0x1B, 0x40))
+                repeat(copies) {
+                    out.write(receipt.toByteArray(charset))
+                    out.write(byteArrayOf(0x1D, 0x56, 0x00))
+                }
+                out.flush()
+                socket.close()
+                runOnUiThread {
+                    android.widget.Toast.makeText(this, "Recibo enviado à impressora térmica.", android.widget.Toast.LENGTH_LONG).show()
+                    showCollections()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    android.widget.Toast.makeText(this, "Impressora indisponível. Abrindo impressão do Android: " + (e.message ?: ""), android.widget.Toast.LENGTH_LONG).show()
+                    printCollectionReceiptSystem(data)
+                }
+            }
+        }
+    }
+
+    private fun printCollectionReceiptSystem(data: org.json.JSONObject) {
         val company = data.optJSONObject("company") ?: org.json.JSONObject()
         val installments = data.optJSONArray("installments") ?: org.json.JSONArray()
         val esc: (String) -> String = { Html.escapeHtml(it) }
@@ -1788,6 +1866,12 @@ class MainActivity : ComponentActivity() {
         }
         frame.addView(web, FrameLayout.LayoutParams(1, 1))
         web.loadDataWithBaseURL(null, "<html><body>${page("CLIENTE")}${page("ESCRITÓRIO")}</body></html>", "text/HTML", "UTF-8", null)
+        }
+
+    private fun String.centerThermal(width: Int): String {
+        val value = take(width)
+        val left = ((width - value.length) / 2).coerceAtLeast(0)
+        return " ".repeat(left) + value
     }
 
     // Cada etapa ocupa a tela inteira. O conteúdo fica centralizado e só permite
