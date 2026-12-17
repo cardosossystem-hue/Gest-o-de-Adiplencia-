@@ -708,6 +708,121 @@ class MainActivity : ComponentActivity() {
         web.loadDataWithBaseURL(null,"<html><body>"+page("CLIENTE")+page("ESCRITÓRIO")+"</body></html>","text/HTML","UTF-8",null)
     }
 
+
+    private fun showPrinterSettings() {
+        currentScreen = Screen.MODULE
+        activeModule = "Configurações"
+        setupFrame()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        frame.addView(root, FrameLayout.LayoutParams(-1, -1))
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(8)); setBackgroundColor(NAVY) }
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(62)))
+        val back = Button(this).apply { text = "‹"; textSize = 28f; isAllCaps = false; setTextColor(Color.WHITE); backgroundTintList = android.content.res.ColorStateList.valueOf(BLUE) }
+        header.addView(back, LinearLayout.LayoutParams(dp(48), dp(44)))
+        addText(header, "Configurações", 19f, Color.WHITE, true, 0, 0, 0, 0)
+        back.setOnClickListener { showHome() }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(24)) }
+        scroll.addView(body)
+        addText(body, "IMPRESSORA TÉRMICA BLUETOOTH", 11f, TEAL, true, 0, 0, 0, 6)
+        addText(body, "Selecione uma impressora já pareada nas configurações Bluetooth do Android. A escolha fica salva neste aparelho.", 13f, MUTED, false, 0, 0, 0, 12)
+        val prefs = getSharedPreferences("apipax_printer", MODE_PRIVATE)
+        val selected = addText(body, prefs.getString("printer_name", null)?.let { "Impressora padrão: " + it } ?: "Nenhuma impressora padrão selecionada.", 14f, INK, true, 0, 0, 0, 10)
+        val pair = primaryButton("BUSCAR IMPRESSORAS PAREADAS")
+        body.addView(pair, buttonParams(52))
+        addText(body, "LARGURA DO PAPEL", 10f, MUTED, true, 0, 14, 0, 5)
+        val width = Spinner(this)
+        width.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("58 mm · 32 caracteres", "80 mm · 48 caracteres"))
+        width.setSelection(if (prefs.getInt("width", 32) == 48) 1 else 0)
+        body.addView(width, LinearLayout.LayoutParams(-1, dp(50)))
+        addText(body, "QUANTIDADE DE VIAS", 10f, MUTED, true, 0, 12, 0, 5)
+        val copies = Spinner(this)
+        copies.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("1 via", "2 vias", "3 vias"))
+        copies.setSelection((prefs.getInt("copies", 1) - 1).coerceIn(0, 2))
+        body.addView(copies, LinearLayout.LayoutParams(-1, dp(50)))
+        val logo = Switch(this).apply { text = "Incluir identificação APIPAX"; isChecked = prefs.getBoolean("logo", true); setTextColor(INK); textSize = 13f }
+        body.addView(logo, LinearLayout.LayoutParams(-1, dp(52)))
+        val accents = Switch(this).apply { text = "Usar caracteres acentuados"; isChecked = prefs.getBoolean("accents", true); setTextColor(INK); textSize = 13f }
+        body.addView(accents, LinearLayout.LayoutParams(-1, dp(52)))
+        val save = primaryButton("SALVAR CONFIGURAÇÕES")
+        body.addView(save, buttonParams(52))
+        val test = secondaryButton("IMPRIMIR COMPROVANTE DE TESTE")
+        body.addView(test, buttonParams(48))
+        val status = addText(body, "As configurações são armazenadas neste aparelho.", 12f, MUTED, false, 0, 12, 0, 8)
+        save.setOnClickListener {
+            prefs.edit().putInt("width", if (width.selectedItemPosition == 1) 48 else 32)
+                .putInt("copies", copies.selectedItemPosition + 1)
+                .putBoolean("logo", logo.isChecked).putBoolean("accents", accents.isChecked).apply()
+            status.text = "Configurações da impressora salvas."
+        }
+        pair.setOnClickListener {
+            if (android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 410)
+                status.text = "Autorize o acesso Bluetooth e toque novamente."
+                return@setOnClickListener
+            }
+            try {
+                val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter
+                if (adapter == null) { status.text = "Este aparelho não possui Bluetooth."; return@setOnClickListener }
+                if (!adapter.isEnabled) {
+                    startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                    status.text = "Ative o Bluetooth e toque novamente."
+                    return@setOnClickListener
+                }
+                val devices = adapter.bondedDevices.toList().sortedBy { it.name ?: it.address }
+                if (devices.isEmpty()) { status.text = "Nenhum dispositivo pareado. Pareie a impressora nas configurações Bluetooth do Android."; return@setOnClickListener }
+                val labels = devices.map { (it.name ?: "Impressora") + " · " + it.address }
+                android.app.AlertDialog.Builder(this).setTitle("Selecione a impressora padrão")
+                    .setItems(labels.toTypedArray()) { _, which ->
+                        val device = devices[which]
+                        prefs.edit().putString("printer_address", device.address).putString("printer_name", device.name ?: "Impressora Bluetooth").apply()
+                        selected.text = "Impressora padrão: " + (device.name ?: "Impressora Bluetooth")
+                        status.text = "Impressora selecionada neste aparelho."
+                    }.setNegativeButton("Cancelar", null).show()
+            } catch (e: SecurityException) { status.text = "Permissão Bluetooth necessária: " + (e.message ?: "acesso negado") }
+        }
+        test.setOnClickListener {
+            val address = prefs.getString("printer_address", null)
+            if (address.isNullOrBlank()) { status.text = "Selecione uma impressora antes do teste."; return@setOnClickListener }
+            if (android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 410)
+                status.text = "Autorize o acesso Bluetooth e tente novamente."
+                return@setOnClickListener
+            }
+            test.isEnabled = false
+            status.text = "Conectando à impressora..."
+            executor.execute {
+                try {
+                    val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java).adapter ?: throw IllegalStateException("Bluetooth indisponível.")
+                    val device = adapter.getRemoteDevice(address)
+                    val socket = device.createRfcommSocketToServiceRecord(java.util.UUID.fromString("00001101-0000-1000-8000-00805F9B34FB"))
+                    adapter.cancelDiscovery()
+                    socket.connect()
+                    val out = socket.outputStream
+                    val widthChars = prefs.getInt("width", 32)
+                    val rule = "-".repeat(widthChars)
+                    val text = buildString {
+                        if (prefs.getBoolean("logo", true)) append("APIPAX\n")
+                        append("TESTE DE IMPRESSAO\n").append(rule).append("\n")
+                        append("Impressora configurada\n").append(java.time.LocalDateTime.now().toString().replace("T", " "))
+                        append("\n").append(rule).append("\n\n\n")
+                    }
+                    out.write(byteArrayOf(0x1B, 0x40))
+                    val charset = if (prefs.getBoolean("accents", true)) Charsets.UTF_8 else java.nio.charset.Charset.forName("CP437")
+                    val copiesCount = prefs.getInt("copies", 1).coerceIn(1, 3)
+                    repeat(copiesCount) { out.write(text.toByteArray(charset)) }
+                    out.write(byteArrayOf(0x1D, 0x56, 0x00))
+                    out.flush()
+                    socket.close()
+                    runOnUiThread { status.text = "Teste enviado à impressora."; test.isEnabled = true }
+                } catch (e: Exception) {
+                    runOnUiThread { status.text = "Falha no teste: " + (e.message ?: "não foi possível conectar"); test.isEnabled = true }
+                }
+            }
+        }
+    }
+
     private fun showHome() {
         if (session?.role == "seller") { showSellerHome(); return }
         currentScreen = Screen.HOME
@@ -835,7 +950,8 @@ class MainActivity : ComponentActivity() {
             Triple("Recibos diversos", "Comprovantes e recibos", "🧾"),
             Triple("Meu caixa", "Recebimentos registrados", "💰"),
             Triple("Rota", "Bairros, clientes e visitas", "📍"),
-            Triple("Consulta online", "Pesquisar clientes da sua rota", "🔎")
+            Triple("Consulta online", "Pesquisar clientes da sua rota", "🔎"),
+            Triple("Configurações", "Impressora Bluetooth e preferências", "⚙️")
         )
         modules.forEachIndexed { index, item ->
             val button = LinearLayout(this).apply {
@@ -867,6 +983,7 @@ class MainActivity : ComponentActivity() {
             button.setOnClickListener {
                 when (item.first) {
                     "Cobranças" -> showCollections()
+                    "Configurações" -> showPrinterSettings()
                     "Vendas" -> showSellerHome()
                     "Vender plano" -> showNewContract()
                     else -> showModule(item.first)
@@ -894,11 +1011,13 @@ class MainActivity : ComponentActivity() {
             val popup = android.widget.PopupMenu(this, menuButton)
             popup.menu.add("Início")
             popup.menu.add("Sincronizar dados")
+            popup.menu.add("Configurações")
             popup.menu.add("Sair da conta")
             popup.setOnMenuItemClickListener { item ->
                 when (item.title.toString()) {
                     "Início" -> showHome()
                     "Sincronizar dados" -> sync.performClick()
+                    "Configurações" -> showPrinterSettings()
                     "Sair da conta" -> {
                         SecureStore.remove(this, LocationTrackingService.SESSION_KEY)
                         session = null
