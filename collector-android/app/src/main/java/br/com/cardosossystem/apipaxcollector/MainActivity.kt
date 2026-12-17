@@ -1489,6 +1489,74 @@ class MainActivity : ComponentActivity() {
         else {
             addText(body, "Plano: ${contract.optString("plan_code")} · Situação: ${contract.optString("status")}", 13f, INK, true, 0, 0, 0, 4)
             if (installments.isEmpty()) addText(body, "Não há mensalidades pendentes neste contrato.", 13f, TEAL, false, 0, 0, 0, 8)
+
+            // Solicitações financeiras e de cancelamento são enviadas ao escritório.
+            // O cobrador nunca altera diretamente o status do contrato.
+            addText(body, "SOLICITAÇÕES AO ESCRITÓRIO", 11f, TEAL, true, 0, 12, 0, 6)
+            val requestStatus = addText(body, "Negociações e cancelamentos dependem de análise do escritório.", 12f, MUTED, false, 0, 0, 0, 8)
+            val requestButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            body.addView(requestButtons, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(10) })
+            val negotiateButton = secondaryButton("NEGOCIAR")
+            val cancelRequestButton = secondaryButton("SOLICITAR CANCELAMENTO")
+            requestButtons.addView(negotiateButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(4) })
+            requestButtons.addView(cancelRequestButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4) })
+            fun submitRequest(type: String, reason: String, details: org.json.JSONObject) {
+                val current = session
+                if (current == null) { requestStatus.text = "Sessão expirada. Entre novamente."; return }
+                negotiateButton.isEnabled = false
+                cancelRequestButton.isEnabled = false
+                requestStatus.text = "Enviando solicitação ao escritório..."
+                executor.execute {
+                    try {
+                        SupabaseApi.submitContractRequest(current, contract.optString("id"), type, reason, details)
+                        runOnUiThread {
+                            requestStatus.text = "Solicitação enviada e registrada. Aguarde a análise do escritório."
+                            negotiateButton.isEnabled = true
+                            cancelRequestButton.isEnabled = true
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            requestStatus.text = e.message ?: "Não foi possível enviar a solicitação."
+                            negotiateButton.isEnabled = true
+                            cancelRequestButton.isEnabled = true
+                        }
+                    }
+                }
+            }
+            negotiateButton.setOnClickListener {
+                val terms = EditText(this).apply { hint = "Condições propostas (valores, parcelas, prazo)"; minLines = 3; maxLines = 5 }
+                val reason = EditText(this).apply { hint = "Motivo da negociação"; minLines = 2; maxLines = 3 }
+                val fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), 0); addView(terms); addView(reason) }
+                val dialog = android.app.AlertDialog.Builder(this)
+                    .setTitle("Solicitar negociação")
+                    .setView(fields)
+                    .setNegativeButton("Voltar", null)
+                    .setPositiveButton("Enviar ao escritório", null)
+                    .create()
+                dialog.setOnShowListener {
+                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        if (terms.text.toString().trim().length < 8 || reason.text.toString().trim().length < 8) {
+                            requestStatus.text = "Informe os termos e o motivo com pelo menos 8 caracteres."
+                            return@setOnClickListener
+                        }
+                        submitRequest("negotiation", reason.text.toString(), org.json.JSONObject().put("terms", terms.text.toString().trim()).put("installment_ids", org.json.JSONArray()))
+                        dialog.dismiss()
+                    }
+                }
+                dialog.show()
+            }
+            cancelRequestButton.setOnClickListener {
+                val reason = EditText(this).apply { hint = "Explique por que está solicitando o cancelamento"; minLines = 3; maxLines = 5 }
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Solicitar cancelamento")
+                    .setView(reason)
+                    .setNegativeButton("Voltar", null)
+                    .setPositiveButton("Enviar solicitação") { _, _ ->
+                        if (reason.text.toString().trim().length < 8) requestStatus.text = "Informe um motivo com pelo menos 8 caracteres."
+                        else submitRequest("cancellation", reason.text.toString(), org.json.JSONObject())
+                    }.show()
+            }
+
             val selected = mutableMapOf<String, android.widget.CheckBox>()
             installments.forEach { inst ->
                 val due = inst.optString("due_date")
