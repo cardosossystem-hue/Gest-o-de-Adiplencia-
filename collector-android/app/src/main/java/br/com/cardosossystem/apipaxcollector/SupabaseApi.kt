@@ -235,8 +235,16 @@ object SupabaseApi {
             .header("Authorization", "Bearer $"+"{session.accessToken}")
             .post(payload.toString().toRequestBody(jsonType))
             .build()
-        val result = execute(request)
-        return result.optString("submit_collector_contract_request").ifBlank { result.optString("id") }
+        val raw = executeScalar(request)
+        return runCatching { org.json.JSONTokener(raw).nextValue().toString().trim('"') }.getOrDefault(raw)
+    }
+
+    private fun executeScalar(request: Request): String {
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(apiError(body, response.code))
+            return body
+        }
     }
 
     fun createCollectorContract(
