@@ -1396,21 +1396,75 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun printStoredReceipt(data: org.json.JSONObject) {
+        val prefs = getSharedPreferences("apipax_printer", MODE_PRIVATE)
+        val address = prefs.getString("printer_address", null)
+        if (!address.isNullOrBlank()) {
+            val width = prefs.getInt("width", 32).coerceIn(32, 48)
+            val copies = prefs.getInt("copies", 1).coerceIn(1, 3)
+            val company = data.optJSONObject("company_snapshot") ?: org.json.JSONObject()
+            val companyName = company.optString("trade_name").ifBlank { company.optString("legal_name", session?.companyName ?: "APIPAX") }
+            val amount = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(data.optDouble("total_amount"))
+            val charset = if (prefs.getBoolean("accents", true)) Charsets.UTF_8 else java.nio.charset.Charset.forName("CP437")
+            val lines = listOfNotNull(
+                if (prefs.getBoolean("logo", true)) "APIPAX".centerThermal(width) else null,
+                "SEGUNDA VIA DE RECIBO".centerThermal(width),
+                "-".repeat(width),
+                "Empresa: $companyName".take(width),
+                "Cliente: \${data.optString("customer_name")}".take(width),
+                "Recibo: \${data.optString("receipt_number")}".take(width),
+                "Valor: $amount".take(width),
+                "Pagamento: \${data.optString("payment_method")}".take(width),
+                "Data: \${data.optString("paid_at")}".take(width),
+                "-".repeat(width),
+                "Segunda via de comprovante".take(width),
+                "ja registrado no APIPAX.".take(width),
+                "", "", ""
+            ).joinToString("\n")
+            executor.execute {
+                try {
+                    val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: throw IllegalStateException("Bluetooth indisponível.")
+                    if (!adapter.isEnabled) throw IllegalStateException("Ative o Bluetooth do aparelho.")
+                    val device = adapter.getRemoteDevice(address)
+                    val socket = device.createRfcommSocketToServiceRecord(java.util.UUID.fromString("00001101-0000-1000-8000-00805F9B34FB"))
+                    adapter.cancelDiscovery()
+                    socket.connect()
+                    val out = socket.outputStream
+                    out.write(byteArrayOf(0x1B, 0x40))
+                    repeat(copies) {
+                        out.write(lines.toByteArray(charset))
+                        out.write(byteArrayOf(0x1D, 0x56, 0x00))
+                    }
+                    out.flush()
+                    socket.close()
+                    runOnUiThread { android.widget.Toast.makeText(this, "Segunda via enviada à impressora.", android.widget.Toast.LENGTH_LONG).show() }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        android.widget.Toast.makeText(this, "Impressora indisponível. Abrindo impressão do Android.", android.widget.Toast.LENGTH_LONG).show()
+                        printStoredReceiptSystem(data)
+                    }
+                }
+            }
+            return
+        }
+        printStoredReceiptSystem(data)
+    }
+
+    private fun printStoredReceiptSystem(data: org.json.JSONObject) {
         val esc: (String) -> String = { Html.escapeHtml(it) }
         val company = data.optJSONObject("company_snapshot") ?: org.json.JSONObject()
         val companyName = company.optString("trade_name").ifBlank { company.optString("legal_name", session?.companyName ?: "APIPAX") }
         val amount = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(data.optDouble("total_amount"))
         val html = "<html><body style='font-family:Arial;color:#122b3d;padding:24px'>" +
             "<h2 style='text-align:center;color:#0d334b'>APIPAX</h2><h3 style='text-align:center'>SEGUNDA VIA DE RECIBO</h3>" +
-            "<p><b>Empresa:</b> ${esc(companyName)}</p><p><b>Cliente:</b> ${esc(data.optString("customer_name"))}</p>" +
-            "<p><b>Recibo:</b> ${esc(data.optString("receipt_number"))}</p><p><b>Valor:</b> $amount</p>" +
-            "<p><b>Pagamento:</b> ${esc(data.optString("payment_method"))}</p><p><b>Data:</b> ${esc(data.optString("paid_at"))}</p>" +
-            "<p>Segunda via de comprovante de recebimento já registrado no APIPAX.</p></body></html>"
+            "<p><b>Empresa:</b> \${esc(companyName)}</p><p><b>Cliente:</b> \${esc(data.optString("customer_name"))}</p>" +
+            "<p><b>Recibo:</b> \${esc(data.optString("receipt_number"))}</p><p><b>Valor:</b> $amount</p>" +
+            "<p><b>Pagamento:</b> \${esc(data.optString("payment_method"))}</p><p><b>Data:</b> \${esc(data.optString("paid_at"))}</p>" +
+            "<p>Segunda via de comprovante já registrado no APIPAX.</p></body></html>"
         val web = WebView(this)
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 val manager = getSystemService(PRINT_SERVICE) as PrintManager
-                manager.print("APIPAX-Recibo-${data.optString("receipt_number")}", view.createPrintDocumentAdapter("APIPAX-Recibo"), android.print.PrintAttributes.Builder().build())
+                manager.print("APIPAX-Recibo-\${data.optString("receipt_number")}", view.createPrintDocumentAdapter("APIPAX-Recibo"), android.print.PrintAttributes.Builder().build())
                 frame.removeView(view)
             }
         }
