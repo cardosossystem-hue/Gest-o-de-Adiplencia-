@@ -1500,6 +1500,24 @@ class MainActivity : ComponentActivity() {
             val cancelRequestButton = secondaryButton("SOLICITAR CANCELAMENTO")
             requestButtons.addView(negotiateButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(4) })
             requestButtons.addView(cancelRequestButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4) })
+            fun loadRequestHistory() {
+                val current = session ?: return
+                executor.execute {
+                    try {
+                        val rows = SupabaseApi.getContractRequests(current, contract.optString("id"))
+                        runOnUiThread {
+                            if (rows.length() == 0) requestStatus.text = "Nenhuma solicitação enviada para este contrato."
+                            else {
+                                val latest = rows.getJSONObject(0)
+                                val kind = if (latest.optString("request_type") == "negotiation") "Negociação" else "Cancelamento"
+                                val state = when (latest.optString("status")) { "approved" -> "AUTORIZADA"; "rejected" -> "RECUSADA"; else -> "AGUARDANDO ESCRITÓRIO" }
+                                requestStatus.text = "$kind · $state" + latest.optString("review_notes").takeIf { it.isNotBlank() }?.let { "\\nResposta: $it" }.orEmpty()
+                            }
+                        }
+                    } catch (_: Exception) { }
+                }
+            }
+            loadRequestHistory()
             fun submitRequest(type: String, reason: String, details: org.json.JSONObject) {
                 val current = session
                 if (current == null) { requestStatus.text = "Sessão expirada. Entre novamente."; return }
@@ -1511,6 +1529,7 @@ class MainActivity : ComponentActivity() {
                         SupabaseApi.submitContractRequest(current, contract.optString("id"), type, reason, details)
                         runOnUiThread {
                             requestStatus.text = "Solicitação enviada e registrada. Aguarde a análise do escritório."
+                            loadRequestHistory()
                             negotiateButton.isEnabled = true
                             cancelRequestButton.isEnabled = true
                         }
