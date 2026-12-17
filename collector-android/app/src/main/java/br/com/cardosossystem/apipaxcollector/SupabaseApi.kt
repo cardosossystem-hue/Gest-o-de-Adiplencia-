@@ -215,6 +215,16 @@ object SupabaseApi {
     }
 
 
+    fun getContractRequests(session: CollectorSession, contractId: String): org.json.JSONArray {
+        val encoded = URLEncoder.encode(contractId, "UTF-8")
+        val request = Request.Builder()
+            .url("$"+"BASE_URL/rest/v1/collector_contract_requests?select=id,request_type,reason,status,review_notes,created_at,reviewed_at&contract_id=eq.$"+"encoded&order=created_at.desc&limit=20")
+            .header("apikey", PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer $"+"{session.accessToken}")
+            .get().build()
+        return executeArray(request)
+    }
+
     fun submitContractRequest(
         session: CollectorSession,
         contractId: String,
