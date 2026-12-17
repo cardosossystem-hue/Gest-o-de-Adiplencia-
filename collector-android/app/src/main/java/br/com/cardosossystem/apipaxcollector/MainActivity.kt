@@ -1013,12 +1013,16 @@ class MainActivity : ComponentActivity() {
             popup.menu.add("Início")
             popup.menu.add("Sincronizar dados")
             popup.menu.add("Configurações")
+            popup.menu.add("Log de recebimentos")
+            popup.menu.add("Impressoras Bluetooth")
             popup.menu.add("Sair da conta")
             popup.setOnMenuItemClickListener { item ->
                 when (item.title.toString()) {
                     "Início" -> showHome()
                     "Sincronizar dados" -> sync.performClick()
                     "Configurações" -> showPrinterSettings()
+                    "Log de recebimentos" -> showModule("Recibos diversos")
+                    "Impressoras Bluetooth" -> showPrinterSettings()
                     "Sair da conta" -> {
                         SecureStore.remove(this, LocationTrackingService.SESSION_KEY)
                         session = null
